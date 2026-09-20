@@ -1,5 +1,11 @@
 using Test, Random, simQNT
+using Graphs                            # neighbors, used by later property tests
+using QuantumSavory                     # Register, Qubit, CliffordRepr, initialize!, project_traceout!, Z, X, Y, Z1, express
+import QuantumClifford                  # only to reach the fast Pauli path; never `using` it (clashes with QuantumSavory)
+const QC = QuantumClifford
 
 @testset "simQNT" begin
-    @test true
+    @testset "noise"      begin include("test_noise.jl")      end
+    @testset "network"    begin include("test_network.jl")    end
+    @testset "topologies" begin include("test_topologies.jl") end
 end
