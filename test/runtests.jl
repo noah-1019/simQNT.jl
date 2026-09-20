@@ -3,6 +3,7 @@ using Graphs                            # neighbors, used by later property test
 using QuantumSavory                     # Register, Qubit, CliffordRepr, initialize!, project_traceout!, Z, X, Y, Z1, express
 import QuantumClifford                  # only to reach the fast Pauli path; never `using` it (clashes with QuantumSavory)
 const QC = QuantumClifford
+include("oracle.jl")
 
 @testset "simQNT" begin
     @testset "noise"      begin include("test_noise.jl")      end
@@ -10,4 +11,5 @@ const QC = QuantumClifford
     @testset "topologies" begin include("test_topologies.jl") end
     @testset "walk"       begin include("test_walk.jl")       end
     @testset "compile"    begin include("test_compile.jl")    end
+    @testset "simulate"   begin include("test_simulate.jl")   end
 end
