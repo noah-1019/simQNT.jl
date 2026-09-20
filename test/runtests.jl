@@ -12,4 +12,5 @@ include("oracle.jl")
     @testset "walk"       begin include("test_walk.jl")       end
     @testset "compile"    begin include("test_compile.jl")    end
     @testset "simulate"   begin include("test_simulate.jl")   end
+    @testset "design"     begin include("test_design.jl")     end
 end
