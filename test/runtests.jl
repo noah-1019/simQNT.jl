@@ -8,4 +8,6 @@ const QC = QuantumClifford
     @testset "noise"      begin include("test_noise.jl")      end
     @testset "network"    begin include("test_network.jl")    end
     @testset "topologies" begin include("test_topologies.jl") end
+    @testset "walk"       begin include("test_walk.jl")       end
+    @testset "compile"    begin include("test_compile.jl")    end
 end
