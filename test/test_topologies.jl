@@ -32,6 +32,7 @@ for noise in (BitFlip(), Depolarizing())
     rgnet = Network(e1, t1, 0.1; noise = noise)
     @test is_connected(rgnet.graph)
 end
+@test identifiability(Network(e1, t1, 0.1; routing = EulerTrail())).identifiable
 
 for seed in 1:50
     e, t = random_graph(8, 2, 0.35; rng = Xoshiro(1000 + seed))

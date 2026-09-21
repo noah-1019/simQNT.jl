@@ -14,4 +14,9 @@ include("oracle.jl")
     @testset "routing"    begin include("test_routing.jl")    end
     @testset "simulate"   begin include("test_simulate.jl")   end
     @testset "runner"     begin include("test_runner.jl")     end
+    @testset "oed model"       begin include("test_oed_model.jl")       end
+    @testset "oed candidates"  begin include("test_oed_candidates.jl")  end
+    @testset "oed closedform"  begin include("test_oed_closedform.jl")  end
+    @testset "oed certificate" begin include("test_oed_certificate.jl") end
+    @testset "oed support"     begin include("test_oed_support.jl")     end
 end

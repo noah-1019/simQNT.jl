@@ -5,6 +5,7 @@ version = "0.1.0"
 
 [deps]
 Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 QuantumClifford = "0525e862-1e90-11e9-3e4d-1b39d7109de1"
 QuantumSavory = "2de2e421-972c-4cb5-a0c3-999c85908079"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
