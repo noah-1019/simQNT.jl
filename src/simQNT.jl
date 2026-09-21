@@ -4,6 +4,9 @@ using QuantumSavory
 using Graphs
 using Random
 using LinearAlgebra
+using Statistics
+using JuMP
+using Clarabel
 import QuantumClifford
 const QC = QuantumClifford
 
@@ -30,6 +33,7 @@ export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
        Design, Certificate,
        shrink, unshrink, bloch_length, weights, directions, info_matrix, qfim, qcrb, n_star,
        closed_form_design, out_and_back_seed, identifiability,
+       solve_design, multiplicative_design, column_generation,
        certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency
 
 end # module simQNT

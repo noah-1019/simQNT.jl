@@ -19,4 +19,5 @@ include("oracle.jl")
     @testset "oed closedform"  begin include("test_oed_closedform.jl")  end
     @testset "oed certificate" begin include("test_oed_certificate.jl") end
     @testset "oed support"     begin include("test_oed_support.jl")     end
+    @testset "oed design"      begin include("test_oed_design.jl")      end
 end

@@ -114,7 +114,7 @@ function identifiability(net::Network; q::AbstractVector{<:Real} = fill(0.9, nch
     S = out_and_back_seed(net)
     if size(S, 1) == 0
         return (rank = 0, identifiable = false, unreachable = collect(1:N),
-                null_basis = Matrix{Float64}(I, N, N))
+                null_basis = Matrix{Float64}(LinearAlgebra.I, N, N))
     end
     reachable = sort(unique(i for k in 1:size(S, 1) for i in findall(>(0), S[k, :])))
     unreachable = setdiff(1:N, reachable)

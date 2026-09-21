@@ -1,0 +1,94 @@
+using LinearAlgebra, JuMP
+
+# --- multiplicative_design ---
+let X = 2 * Matrix{Int}(LinearAlgebra.I, 3, 3), q = [0.9, 0.65, 0.4]
+    s = simQNT.weights(X, q) .* vec(sum(directions(X, q) .^ 2, dims = 2))
+    pA, gapA = multiplicative_design(X, q, :A)
+    @test pA ≈ (s .^ -0.5) ./ sum(s .^ -0.5)
+    @test gapA < 1e-9                              # exact in one step when K == N
+
+    pD, gapD = multiplicative_design(X, q, :D)
+    @test pD ≈ fill(1 / 3, 3)
+    @test gapD < 1e-9
+end
+
+# --- solve_design on the star3_sweep point-1 box (marked slow: a few seconds) ---
+@testset "sdp (slow)" begin
+    θ = [0.05, 0.05, 0.13333333333333333]
+    q = shrink.(Ref(BitFlip()), θ)
+    X = simQNT.box_routes([19, 19, 7])
+
+    dA = solve_design(X, q, :A)
+    @test dA.value ≈ 0.27111778 rtol = 1e-6
+    support_rows = Set(eachrow(X[dA.support, :]))
+    @test support_rows == Set([[8, 0, 0], [0, 8, 0], [0, 0, 3]])
+
+    dD = solve_design(X, q, :D)
+    @test dD.p[dD.support] ≈ fill(1 / 3, length(dD.support)) atol = 1e-3
+
+    dE = solve_design(X, q, :E)
+    @test dE.status == :optimal
+
+    # constraints callback is respected and actually binds.
+    idx = findfirst(k -> X[k, :] == [8, 0, 0], 1:size(X, 1))
+    dC = solve_design(X, q, :A; constraints = (model, p) -> @constraint(model, p[idx] <= 0.1))
+    @test dC.p[idx] <= 0.1 + 1e-4
+    @test dC.value > dA.value                       # a binding constraint can only hurt Phi_A
+end
+
+# --- column_generation on the four §5.2 instances (EulerTrail) ---
+function _load_constrained_reference()
+    lines = readlines(joinpath(@__DIR__, "fixtures", "constrained_reference.csv"))[2:end]
+    return map(lines) do line
+        f = split(line, ",")
+        support_str = strip(join(f[7:end-2], ","), '"')
+        support = [(n = parse.(Int, split(part_n, ",")), p = parse(Float64, part_p))
+                   for part in split(support_str, " | ")
+                   for (part_n, part_p) in (split(part, ":"),)]
+        (instance = f[1], criterion = Symbol(f[2]), N = parse(Int, f[3]),
+         theta = parse.(Float64, split(f[4], "|")), phi = parse(Float64, f[5]),
+         support = support, eff_bound = parse(Float64, f[end-1]))
+    end
+end
+
+const _INSTANCE_BUILDERS = Dict(
+    "star3" => () -> star(3),
+    "path4" => () -> path(4),
+    "dumbbell2_2" => () -> dumbbell(2, 2),
+    "full_tree2_2" => () -> full_tree(2, 2),
+)
+
+@testset "column_generation vs constrained_reference (slow)" begin
+    for row in _load_constrained_reference()
+        edges, terminals = _INSTANCE_BUILDERS[row.instance]()
+        net = Network(edges, terminals, row.theta; routing = EulerTrail())
+        q = shrink.(Ref(BitFlip()), row.theta)
+        seed = out_and_back_seed(net)
+        d, rounds = column_generation(net, q, seed, row.criterion)
+        @test d.value ≈ row.phi rtol = 1e-4
+        @test rounds <= 6
+        if row.criterion == :A
+            cert = certify(d)
+            @test cert.efficiency_bound >= 0.9999
+        end
+    end
+end
+
+# --- HadamardShield column generation recovers the closed-form optimum ---
+let (edges, terminals) = star(3), θ = [0.05, 0.175, 0.3]
+    q = shrink.(Ref(BitFlip()), θ)
+    netshield = Network(edges, terminals, θ)
+    neteuler = Network(edges, terminals, θ; routing = EulerTrail())
+    seed = out_and_back_seed(neteuler)
+    d, _ = column_generation(netshield, q, seed, :A)
+    cf = closed_form_design(q)
+    @test d.value ≈ cf.value rtol = 1e-4
+end
+
+# --- a seed that does not span R^N ---
+let (edges, terminals) = star(3)
+    net = Network(edges, terminals, 0.1; routing = EulerTrail())
+    q = fill(0.9, 3)
+    bad_seed = [2 0 0; 0 2 0]     # only spans 2 of 3 directions
+    @test_throws ArgumentError column_generation(net, q, bad_seed, :A)
+end
