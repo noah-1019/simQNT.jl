@@ -5,3 +5,5 @@ Manifest.toml
 .DS_Store
 benchmark/Manifest.toml
 benchmark/results/
+experiments/Manifest.toml
+experiments/results/
