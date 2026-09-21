@@ -12,12 +12,12 @@ include("topologies.jl")
 include("walk.jl")
 include("compile.jl")
 include("simulate.jl")
-include("design.jl")
+include("runner.jl")
 
-export Network, BitFlip, Depolarizing,
-       Walk, compile, probe,
+export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
+       Walk, compile, feasible, probe, transit,
        simulate,
-       star, path, dumbbell, full_tree,
+       star, path, dumbbell, full_tree, random_graph,
        InfeasibleProbeError
 
 end # module simQNT

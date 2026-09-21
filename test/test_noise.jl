@@ -8,7 +8,7 @@ let
 
     initialize!(slot, Z1)
     @test slot.reg.stateindices[slot.idx] == 1
-    simQNT._pauli!(slot, QC.sX(1))
+    simQNT._clifford!(slot, QC.sX(1))
     @test project_traceout!(slot, Z) == 2
 
     initialize!(slot, Z1)
@@ -16,11 +16,11 @@ let
     @test project_traceout!(slot, Z) == 2
 
     initialize!(slot, Z1)
-    simQNT._pauli!(slot, QC.sY(1))
+    simQNT._clifford!(slot, QC.sY(1))
     @test project_traceout!(slot, Z) == 2
 
     initialize!(slot, Z1)
-    simQNT._pauli!(slot, QC.sZ(1))
+    simQNT._clifford!(slot, QC.sZ(1))
     @test project_traceout!(slot, Z) == 1
 end
 

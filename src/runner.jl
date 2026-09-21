@@ -24,8 +24,6 @@ function simulate(net::Network, X::AbstractMatrix{<:Integer}, p::AbstractVector{
     length(p) == K ||
         throw(ArgumentError("length(p) = $(length(p)) != number of rows of X ($K)"))
 
-    walks = [compile(net, view(X, k, :)) for k in 1:K]
     shots = apportion(p, M)
-    zeros_vec = [simulate(net, walks[k], shots[k]; rng) for k in 1:K]
-    return (shots = shots, zeros = zeros_vec)
+    return simulate(net, X, shots; rng)
 end
