@@ -58,17 +58,3 @@ transit(w::Walk) = w.transit
 nshielded(w::Walk) = count(h -> h.shielded, w.hops)
 
 Base.length(w::Walk) = length(w.hops)
-
-function Base.show(io::IO, w::Walk)
-    buf = IOBuffer()
-    print(buf, w.nodes[1])
-    for (k, h) in enumerate(w.hops)
-        print(buf, h.shielded ? " ⇢ " : " → ", w.nodes[k+1])
-    end
-    ns = nshielded(w)
-    if ns == 0
-        print(io, "Walk: ", String(take!(buf)), "  ($(length(w)) hops)")
-    else
-        print(io, "Walk: ", String(take!(buf)), "  ($(length(w)) hops, $ns shielded)")
-    end
-end

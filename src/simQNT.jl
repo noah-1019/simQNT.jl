@@ -5,8 +5,10 @@ using Graphs
 using Random
 using LinearAlgebra
 using Statistics
+using Printf
 using JuMP
 using Clarabel
+using Optim
 import QuantumClifford
 const QC = QuantumClifford
 
@@ -23,17 +25,21 @@ include("oed/candidates.jl")
 include("oed/closedform.jl")
 include("oed/certificate.jl")
 include("oed/support.jl")
+include("oed/experiment.jl")
+include("estimate.jl")
+include("show.jl")
 
 export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
        Walk, compile, feasible, probe, transit,
-       simulate,
+       simulate, estimate, crb,
        star, path, dumbbell, full_tree, random_graph,
        InfeasibleProbeError,
        # OED
-       Design, Certificate,
+       Design, Certificate, Experiment,
        shrink, unshrink, bloch_length, weights, directions, info_matrix, qfim, qcrb, n_star,
        closed_form_design, out_and_back_seed, identifiability,
        solve_design, multiplicative_design, column_generation,
-       certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency
+       certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency,
+       optimal_design, design_experiment
 
 end # module simQNT

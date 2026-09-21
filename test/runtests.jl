@@ -20,4 +20,6 @@ include("oracle.jl")
     @testset "oed certificate" begin include("test_oed_certificate.jl") end
     @testset "oed support"     begin include("test_oed_support.jl")     end
     @testset "oed design"      begin include("test_oed_design.jl")      end
+    @testset "oed experiment"  begin include("test_oed_experiment.jl")  end
+    @testset "estimate"        begin include("test_estimate.jl")        end
 end
