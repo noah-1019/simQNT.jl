@@ -68,6 +68,7 @@ ex2   = design_experiment(euler, 10_000)                       # column generati
 crb(euler, ex2) / crb(net, ex)                                 # ≈ 1.5
 
 edges, terminals = random_graph(12, 3, 0.25; rng = Xoshiro(4))   # connected G(n,p), 3 random terminals
+edges, terminals = random_graph(12, 3; ne = 16, rng = Xoshiro(4)) # connected G(n, ne): exactly 16 edges
 rnd = Network(edges, terminals, 0.1; noise = Depolarizing())     # depolarizing ⇒ EulerTrail routing
 design_experiment(rnd, 5_000)                                    # column generation on a random topology
 
@@ -183,7 +184,7 @@ src/
 ├── simQNT.jl        module entry point, exports
 ├── noise.jl         NoiseModel, BitFlip, Depolarizing, shrink/unshrink/fisher_scale, Routing
 ├── network.jl        Network struct, constructor + validation, accessors
-├── topologies.jl      star, path, dumbbell, full_tree, random_graph
+├── topologies.jl      star, path, dumbbell, full_tree, complete_tree, random_graph
 ├── walk.jl            Hop, Walk, probe(walk), transit(walk)
 ├── compile.jl         compile(net, probe) → Walk (Euler-trail or Hadamard-shield routing)
 ├── simulate.jl         simulate(net, walk|probe|X, M|counts) — the hot loop

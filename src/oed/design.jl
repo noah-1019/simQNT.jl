@@ -10,6 +10,14 @@ end
 
 info_matrix(d::Design) = info_matrix(d.p, d.X, d.q)
 
+# Design from explicit weights on a candidate set; value/support computed, status :manual.
+function Design(p::AbstractVector{<:Real}, X::AbstractMatrix{<:Integer}, q::AbstractVector{<:Real},
+                 criterion::Symbol = :A)
+    p = Vector{Float64}(p) ./ sum(p)
+    value = criterion_value(criterion, info_matrix(p, X, q))
+    return Design(p, Matrix{Int}(X), collect(Float64, q), criterion, value, :manual, findall(>(1e-6), p))
+end
+
 # Python's phi dict, in one place: :A tr(inv(M)), :D -logdet(M), :E 1/eigmin(M).
 function criterion_value(criterion::Symbol, M::AbstractMatrix{<:Real})
     Ms = Symmetric(Matrix(M))

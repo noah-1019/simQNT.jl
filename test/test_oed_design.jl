@@ -92,3 +92,25 @@ let (edges, terminals) = star(3)
     bad_seed = [2 0 0; 0 2 0]     # only spans 2 of 3 directions
     @test_throws ArgumentError column_generation(net, q, bad_seed, :A)
 end
+
+# --- Design from explicit weights ---
+let X = 2 * Matrix{Int}(LinearAlgebra.I, 3, 3), q = [0.9, 0.65, 0.4]
+    d0 = solve_design(X, q, :A)
+    d1 = Design(d0.p, X, q, :A)
+    @test d1.value ≈ d0.value atol = 1e-12
+    @test d1.status == :manual
+    @test sum(d1.p) ≈ 1.0
+
+    unnorm = Design(2 .* d0.p, X, q, :A)                     # weights renormalized
+    @test unnorm.p ≈ d0.p atol = 1e-12
+    @test unnorm.value ≈ d0.value atol = 1e-12
+
+    manual = Design(fill(1.0, 3), X, q, :D)                  # uniform, unnormalized input
+    @test manual.p ≈ fill(1 / 3, 3)
+    pruned = prune(manual)
+    @test sum(pruned.p) ≈ 1.0
+    Xp, counts = protocol_matrix(pruned, 300)
+    @test sum(counts) == 300
+    cert = certify(manual)
+    @test cert.criterion == :D
+end
