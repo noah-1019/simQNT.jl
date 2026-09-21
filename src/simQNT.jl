@@ -27,6 +27,7 @@ include("oed/certificate.jl")
 include("oed/support.jl")
 include("oed/experiment.jl")
 include("estimate.jl")
+include("visualize.jl")
 include("show.jl")
 
 export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
@@ -40,6 +41,8 @@ export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
        closed_form_design, out_and_back_seed, identifiability,
        solve_design, multiplicative_design, column_generation,
        certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency,
-       optimal_design, design_experiment
+       optimal_design, design_experiment,
+       # visualization (methods live in the extension)
+       visualize, visualize!
 
 end # module simQNT

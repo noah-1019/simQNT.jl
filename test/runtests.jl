@@ -22,4 +22,5 @@ include("oracle.jl")
     @testset "oed design"      begin include("test_oed_design.jl")      end
     @testset "oed experiment"  begin include("test_oed_experiment.jl")  end
     @testset "estimate"        begin include("test_estimate.jl")        end
+    @testset "visualize"       begin include("test_visualize.jl")       end
 end
