@@ -164,6 +164,68 @@ solve times are dominated by JuMP/Clarabel model-build overhead, not the linear 
 they vary more across machines than the pure-Julia rows above; re-run
 `julia --project=benchmark benchmark/benchmarks.jl` on your own machine to check.
 
+## Experiments
+
+`experiments/` (own `Project.toml`; see `OUTLINE_v3.md` for the full design) turns the
+package into the figures behind the OED theory in `oed_derivation.tex`. Every `run_*.jl`
+solves designs and writes a resumable CSV under `experiments/results/`; every `plot_*.jl`
+reads a CSV and writes a figure, and never solves anything. Regenerate every figure from
+the committed CSVs (seconds, no solving) with:
+
+```
+julia --project=experiments experiments/plot_all.jl
+```
+
+Reproduce the CSVs themselves (hours; resumable if killed and restarted) with
+`julia --project=experiments experiments/run_all.jl`, or smoke-test the whole pipeline in
+under five minutes into `experiments/results/quick/` with
+`julia --project=experiments experiments/run_all.jl --quick`.
+
+**Exp 0 — does the relaxed CRB predict the empirical MSE?** A family of designs
+(A-/D-optimal, uniform, the naive `:seed_uniform` out-and-back baseline, mixtures between
+optimal and uniform, and random draws) on one fixed network (`dumbbell(3, 3)`), each
+rounded to a 20,000-shot protocol and compared, over 60 simulated repetitions, against its
+own relaxed Cramér–Rao bound. Pearson correlation of `log(empirical)` vs. `log(CRB)` is
+0.92–0.99 across all four (noise, criterion) panels, and the empirical/CRB ratio at the
+optimal design is 0.88–0.96 — the A-optimal design is the leftmost point in the MSE
+column, the D-optimal design the leftmost in the generalized-variance column.
+
+![Exp 0](experiments/results/exp0_mse_vs_criterion.png)
+
+**Exp 1/2 — A-/D-optimality vs. network size.** `tr(F⁻¹)` and `det(F⁻¹)^(1/N)` of the
+optimal design, per probe, vs. channel count `N`, for six topology families and both
+noise models. Bit-flip (closed-form under the Hadamard shield) reaches `N = 64–65` on
+every family; depolarizing (column generation under `EulerTrail`) stops between `N = 16`
+(star) and `N = 24` (path) once a solve exceeds the time budget — the two-line contrast
+*is* the result: routing away the parity constraint (the shield) is worth far more at
+large `N` than at small `N`.
+
+![Exp 1](experiments/results/exp1_a_optimality.png)
+![Exp 2](experiments/results/exp2_d_optimality.png)
+
+**Exp 3 — empirical MSE of the optimal designs vs. network size.** The same cells as
+Exp 1/2, now comparing the *empirical* MSE (`mse_total` for A, `gen_var` for D, solid) to
+the relaxed CRB (dashed, same color) instead of to each other. The two curves hug each
+other closely at every plotted `N` on every family, i.e. the MLE estimator stays close to
+its asymptotic, CRB-achieving regime out to 64–65 channels at `M = 20,000` shots.
+
+![Exp 3 A](experiments/results/exp3_mse_A.png)
+![Exp 3 D](experiments/results/exp3_mse_D.png)
+
+**Exp 4 — probes required for fixed per-edge precision vs. network size.** For each
+A-optimal cell, the shot budget `M` needed to reach mean per-edge MSE `≤ (0.01)²`, both
+CRB-predicted (`value / (N ε²)`) and empirically extrapolated (`M_run · mse_mean / ε²`,
+validated by `run_exp4_check`'s slope ≈ −1 check below). Fitted `log M` vs. `log N`
+slopes (`experiments/results/exp4_slopes.csv`) are 0.91–1.39 for every
+unconstrained-or-nearly-so line — bit-flip on all six families, depolarizing on
+star/dumbbell/random_dense — matching the theory's `M_req ∝ N` prediction for
+mean-per-edge precision, and rise sharply where routing is the bottleneck: depolarizing
+`tree` is 1.32 and depolarizing `path` is 3.75 (the middle of a path is reachable only via
+an `O(N)`-long detour under `EulerTrail`).
+
+![Exp 4](experiments/results/exp4_probes_required.png)
+![Exp 4 check](experiments/results/exp4_mse_vs_M_check.png)
+
 ## Scope / non-goals
 
 `simQNT` deliberately excludes, in this version:
@@ -202,7 +264,9 @@ ext/
 └── simQNTMakieExt.jl    visualize/visualize! — network, probe, protocol, design views; :tree layout
 test/                    unit + statistical tests (Test, fixed Xoshiro seeds), fixtures/ (Python reference CSVs)
 benchmark/               BenchmarkTools suite (see Performance above)
-experiments/             performance_table.jl, shield_vs_euler.jl (own Project.toml)
+experiments/             performance_table.jl, shield_vs_euler.jl, and the Exp 0-4 scaling
+                         suite (common.jl, run_*.jl/plot_*.jl, run_all.jl/plot_all.jl) --
+                         see "Experiments" above and OUTLINE_v3.md (own Project.toml)
 ```
 
 ## Relationship to `../SDP_solver`

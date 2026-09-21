@@ -1,6 +1,6 @@
 name = "simQNT"
 uuid = "5d2bd784-6333-4f35-9878-452e47c88cd4"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["Noah Plant"]
 
 [deps]

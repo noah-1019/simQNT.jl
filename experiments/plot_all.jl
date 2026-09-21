@@ -1,0 +1,43 @@
+# The only place that `include`s every plot_*.jl. Reads committed CSVs and writes
+# figures; never solves anything, so this finishes in well under a minute.
+
+using CSV
+using DataFrames
+include(joinpath(@__DIR__, "plot_exp0.jl"))
+include(joinpath(@__DIR__, "plot_scaling.jl"))
+
+"""
+    plot_all(results_dir = experiments/results) -> nothing
+
+Regenerates every Exp 0-4 figure from the CSVs already present in `results_dir` (missing
+CSVs are skipped with a warning, not an error, so this also works right after Phase 1 or
+2 with only some of the later CSVs written yet).
+"""
+function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
+    exp0_path = joinpath(results_dir, "exp0_mse_vs_criterion.csv")
+    if isfile(exp0_path)
+        plot_exp0(CSV.read(exp0_path, DataFrame); save_path = joinpath(results_dir, "exp0_mse_vs_criterion.png"))
+    else
+        @warn "missing $exp0_path; skipping the Exp 0 figure"
+    end
+
+    scaling_path = joinpath(results_dir, "scaling.csv")
+    if isfile(scaling_path)
+        df = CSV.read(scaling_path, DataFrame)
+        plot_exp1(df; save_path = joinpath(results_dir, "exp1_a_optimality.png"))
+        plot_exp2(df; save_path = joinpath(results_dir, "exp2_d_optimality.png"))
+        plot_exp3(df; save_path_A = joinpath(results_dir, "exp3_mse_A.png"),
+                      save_path_D = joinpath(results_dir, "exp3_mse_D.png"))
+        plot_exp4(df; save_path = joinpath(results_dir, "exp4_probes_required.png"),
+                      check_path = joinpath(results_dir, "exp4_mse_vs_M_check.csv"),
+                      slopes_path = joinpath(results_dir, "exp4_slopes.csv"))
+    else
+        @warn "missing $scaling_path; skipping the Exp 1-4 figures"
+    end
+    return nothing
+end
+
+if abspath(PROGRAM_FILE) == @__FILE__
+    dir = isempty(ARGS) ? joinpath(@__DIR__, "results") : ARGS[1]
+    plot_all(dir)
+end
