@@ -1,4 +1,4 @@
-Manifest.toml
+# Manifest.toml
 *.jl.cov
 *.jl.*.cov
 *.jl.mem
@@ -7,3 +7,4 @@ benchmark/Manifest.toml
 benchmark/results/
 experiments/Manifest.toml
 experiments/results/quick/
+# hpc/logs/
