@@ -27,9 +27,9 @@ the sampling sd of log gen_var ≤ 0.025 up to N = 64). The `_iid` families only
 
 The `R_θ` draws of one `N` run in parallel on `Threads.nthreads()` threads (each cell
 has its own rng, so results do not depend on the thread count or schedule; BLAS is
-pinned to one thread). Simulation allocates heavily (~15 KB per shot in the register
-operations), so threads mostly contend on the stop-the-world GC: ~1.3x at 5 threads, and
-memory pressure on a loaded machine. The v0.4 results were produced with one thread. A design solve exceeding
+pinned to one thread). With the register simulation backend threads were GC-bound
+(~15 KB allocated per shot; 1.3x at 5 threads); `mse` now uses the Pauli-frame backend
+(~36 B per shot). The v0.4 results were produced with one thread per process (hpc/). A design solve exceeding
 `design_time_limit` seconds of CPU time (checked after it returns; wall time would also
 count periods when the machine sleeps) is recorded with `status = :timeout`; an exception as `status = :failed`. If any draw of an `N` is not good, no
 larger `N` is attempted for that `(family, noise)` line.

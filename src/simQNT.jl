@@ -31,6 +31,7 @@ include("visualize.jl")
 include("show.jl")
 
 export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
+       RegisterBackend, PauliFrameBackend,
        Walk, compile, feasible, probe, transit,
        simulate, estimate, crb,
        star, path, dumbbell, full_tree, complete_tree, random_graph,

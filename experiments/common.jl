@@ -273,14 +273,19 @@ _satterthwaite(T, var) = (ν = 2T^2 / var; (ν * T / _chi2q(ν, 1.959964), ν * 
 #               the box constraint of the MLE is active.
 # gen_var needs R' >= N + 1; otherwise NaN. Repetitions where `estimate` throws are
 # dropped; if more than half fail, every metric is NaN.
+#
+# Simulation uses `backend` (default PauliFrameBackend(): QuantumClifford Pauli-frame
+# sampling, ~100-250x faster than the register backend; validate_v04.jl V9 checks both
+# against the exact P0 on the probes of optimal designs).
 function mse(net::Network, X::AbstractMatrix{<:Integer}, counts::AbstractVector{<:Integer},
-             θtrue::AbstractVector{<:Real}; R::Integer, rng::AbstractRNG)
+             θtrue::AbstractVector{<:Real}; R::Integer, rng::AbstractRNG,
+             backend::simQNT.SimBackend = PauliFrameBackend())
     N = length(θtrue)
     rows = Vector{Float64}[]
     n_fail = 0
     for _ in 1:R
         try
-            res = simulate(net, X, counts; rng)
+            res = simulate(net, X, counts; rng, backend)
             push!(rows, estimate(net, X, res.shots, res.zeros))
         catch
             n_fail += 1

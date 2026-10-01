@@ -223,7 +223,7 @@ function v6_estimator(; cells = [(:dumbbell, 9, BitFlip()), (:tree, 16, Depolari
         rng = Xoshiro(hash((fam, N, :v6)) % UInt32)
         dmax = 0.0; llgap = 0.0; tw = 0.0; tu = 0.0; fw = 0; fu = 0
         for _ in 1:R
-            res = simulate(net, X, counts; rng)
+            res = simulate(net, X, counts; rng, backend = PauliFrameBackend())
             a = b = nothing
             tw += @elapsed try a = estimate(net, X, res.shots, res.zeros) catch; fw += 1 end
             tu += @elapsed try b = estimate(net, X, res.shots, res.zeros; init = :unweighted) catch; fu += 1 end
@@ -293,6 +293,36 @@ end
 simQNT_V(fam, N) = _random_V(fam, N)
 import Graphs
 
+# V9. The two simulation backends on the probes that actually occur: for each cell, the
+# A-optimal design's support rows, M shots per row with RegisterBackend and with
+# PauliFrameBackend; z-score of each against the exact P0 = (1 + Q)/2, and the speed-up.
+function v9_backends(; cells = [(:star, 8, Depolarizing()), (:dumbbell, 9, BitFlip()), (:tree, 16, Depolarizing()),
+                                (:tree, 16, BitFlip()), (:path, 15, Depolarizing()), (:random_sparse, 16, Depolarizing())],
+                      M = 200_000)
+    rows = NamedTuple[]
+    for (fam, N, noise) in cells
+        edges, terminals, θ = draw(fam, N, 1)
+        net = Network(edges, terminals, θ; noise)
+        d = optimal_design(net; criterion = :A)
+        q = shrink.(Ref(noise), θ)
+        simulate(net, d.X[d.support[1], :], 100; backend = PauliFrameBackend())       # compile
+        for k in d.support
+            n = d.X[k, :]
+            P0 = (1 + bloch_length(n, q)) / 2
+            w = compile(net, n)
+            seed = hash((fam, N, k, :v9)) % UInt32
+            tr_ = @elapsed zr = simulate(net, w, M; rng = Xoshiro(seed))
+            tp = @elapsed zp = simulate(net, w, M; rng = Xoshiro(seed), backend = PauliFrameBackend())
+            zsc(z) = (z / M - P0) / sqrt(P0 * (1 - P0) / M)
+            push!(rows, (family = String(fam), N = N, noise = String(nameof(typeof(noise))), probe = k,
+                         hops = length(w.hops), shielded = count(h -> h.shielded, w.hops), P0 = P0,
+                         z_register = zsc(zr), z_pauliframe = zsc(zp),
+                         us_per_shot_register = 1e6tr_ / M, us_per_shot_pauliframe = 1e6tp / M, speedup = tr_ / tp))
+        end
+    end
+    return DataFrame(rows)
+end
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
@@ -307,6 +337,7 @@ function validate_all(; dir = VDIR)
     w("V1_fixture_box.csv", v1_fixture_box())
     w("V6_estimator.csv", v6_estimator())
     w("V2_solver.csv", v2_solver())
+    w("V9_backends.csv", v9_backends())
     return nothing
 end
 

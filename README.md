@@ -241,14 +241,20 @@ with `julia --project=experiments --threads=auto experiments/validate_v04.jl`.
   `pass_through_routes(net)` (one shortest path per terminal pair).
 - **Numerics.** `weights` uses `w = 4 / expm1(2⟨n, ℓ⟩)` (ℓ = −log q) and the likelihood
   uses `1 − p = −expm1(−u)/2`; exact as Q → 1. `box_routes` is linear-time.
+- **Simulation backend.** `simulate(...; backend = PauliFrameBackend())` samples all shots
+  of a walk at once with QuantumClifford's Pauli-frame simulator (noiseless reference run
+  ⊻ frame flips): 30–370× faster than the default `RegisterBackend()` and ~36 B instead of
+  ~2.6–15 KB per shot. Exact for this model (one qubit per node, no latency, so position
+  never changes the state); the experiments use it. The sampler is written for circuits on
+  any number of qubits, ready for multi-qubit probes.
 - **Estimator.** `estimate` starts L-BFGS from a Fisher-weighted least-squares fit in ℓ
   space (`init = :unweighted` gives the v0.3 start); the maximiser is unchanged.
 - **Experiments.** Unbiased total MSE `mean_r |θ̂_r − θ|²` (v0.3's `var + bias²`
   overstated the variance part by 1/R, +3.3% at R = 30) with a Satterthwaite 95%
   interval; Wishart-corrected generalized variance with exact intervals and
   `R = max(30, N + 30)` for D rows; random families nested in N (the v0.3 independent
-  draws are kept as `random_*_iid`); optional threads over draws (but simulation
-  allocates ~15 KB per shot, so threads are GC-bound; the v0.4 results used one thread).
+  draws are kept as `random_*_iid`); Pauli-frame simulation; Slurm array scripts in
+  `hpc/` (one single-threaded task per topology line).
 
 ## Scope / non-goals
 

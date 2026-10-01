@@ -3,8 +3,8 @@
 *.jl.*.cov
 *.jl.mem
 .DS_Store
-benchmark/Manifest.toml
+#benchmark/Manifest.toml
 benchmark/results/
-experiments/Manifest.toml
+#experiments/Manifest.toml
 experiments/results/quick/
 # hpc/logs/

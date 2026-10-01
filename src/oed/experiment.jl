@@ -57,7 +57,8 @@ function design_experiment(net::Network, M::Integer; θ::AbstractVector{<:Real} 
                        X, counts, crb_relaxed, crb_exact, eff)
 end
 
-simulate(net::Network, ex::Experiment; rng::AbstractRNG = Random.default_rng()) = simulate(net, ex.X, ex.counts; rng)
+simulate(net::Network, ex::Experiment; rng::AbstractRNG = Random.default_rng(),
+         backend::SimBackend = RegisterBackend()) = simulate(net, ex.X, ex.counts; rng, backend)
 
 # tr(F_θ⁻¹) in θ units. qcrb works in q-units, which differ from θ-units by
 # the noise family's fisher_scale (dq/dθ)²/4 — see noise.jl §0.

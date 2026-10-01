@@ -17,7 +17,7 @@ function apportion(p::AbstractVector{<:Real}, M::Integer)
 end
 
 function simulate(net::Network, X::AbstractMatrix{<:Integer}, p::AbstractVector{<:Real}, M::Integer;
-                   rng::AbstractRNG = Random.default_rng())
+                   rng::AbstractRNG = Random.default_rng(), backend::SimBackend = RegisterBackend())
     K, Ncols = size(X)
     Ncols == nchannels(net) ||
         throw(ArgumentError("size(X, 2) = $Ncols != number of channels $(nchannels(net))"))
@@ -25,5 +25,5 @@ function simulate(net::Network, X::AbstractMatrix{<:Integer}, p::AbstractVector{
         throw(ArgumentError("length(p) = $(length(p)) != number of rows of X ($K)"))
 
     shots = apportion(p, M)
-    return simulate(net, X, shots; rng)
+    return simulate(net, X, shots; rng, backend)
 end
