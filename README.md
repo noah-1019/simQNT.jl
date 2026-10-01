@@ -226,6 +226,30 @@ an `O(N)`-long detour under `EulerTrail`).
 ![Exp 4](experiments/results/exp4_probes_required.png)
 ![Exp 4 check](experiments/results/exp4_mse_vs_M_check.png)
 
+## Changes in v0.4
+
+Full derivations and validation: `../QNT_paper/update.tex`; every check is reproducible
+with `julia --project=experiments --threads=auto experiments/validate_v04.jl`.
+
+- **Solver.** `column_generation` solves each round with the multiplicative
+  (Titterington/Fellman) iteration to a Kiefer–Wolfowitz gap of 1e-9 instead of a
+  JuMP/Clarabel SDP (`solver = :sdp` keeps the old path for cross-checks), and adds up to
+  `batch = 10` violating routes per round. Every depolarizing cell of the scaling grid
+  (up to N = 64–65) now solves in ≤ ~30 s; v0.3 timed out at N = 16–32.
+- **Pricing fixes.** `price_local` takes `criterion` (it used the A-sensitivity for
+  D-designs), has the mixed-sign move `±(eᵢ − eⱼ)`, and column generation seeds it with
+  `pass_through_routes(net)` (one shortest path per terminal pair).
+- **Numerics.** `weights` uses `w = 4 / expm1(2⟨n, ℓ⟩)` (ℓ = −log q) and the likelihood
+  uses `1 − p = −expm1(−u)/2`; exact as Q → 1. `box_routes` is linear-time.
+- **Estimator.** `estimate` starts L-BFGS from a Fisher-weighted least-squares fit in ℓ
+  space (`init = :unweighted` gives the v0.3 start); the maximiser is unchanged.
+- **Experiments.** Unbiased total MSE `mean_r |θ̂_r − θ|²` (v0.3's `var + bias²`
+  overstated the variance part by 1/R, +3.3% at R = 30) with a Satterthwaite 95%
+  interval; Wishart-corrected generalized variance with exact intervals and
+  `R = max(30, N + 30)` for D rows; random families nested in N (the v0.3 independent
+  draws are kept as `random_*_iid`); optional threads over draws (but simulation
+  allocates ~15 KB per shot, so threads are GC-bound; the v0.4 results used one thread).
+
 ## Scope / non-goals
 
 `simQNT` deliberately excludes, in this version:
@@ -276,7 +300,16 @@ kept as a **frozen reference oracle** and is never edited by this package, with 
 exception: `../SDP_solver/experiments/export_fixtures.py`, which exports
 `test/fixtures/constrained_reference.csv` from the Python solver for the cross-language
 regression tests. `test/fixtures/star3_sweep_*.csv` are likewise copied verbatim from
-`../SDP_solver/data/`. Every non-trivial numeric result in this package (`closed_form_design`,
-`solve_design`, `column_generation`, `certify`) is checked against the Python solver's
-output to solver tolerance in the test suite; see `OUTLINE_v2.md` §5–6 for the exact
-reference values and tolerances.
+`../SDP_solver/data/`. `closed_form_design`, `solve_design` and `certify` are checked
+against the Python solver's output to solver tolerance in the test suite; see
+`OUTLINE_v2.md` §5–6 for the exact reference values and tolerances.
+
+`column_generation` is **no longer** checked for equality with the Python reference: since
+v0.4 it finds strictly better designs on six of the eight reference instances (all four
+D-designs and the `star3` and `full_tree2_2` A-designs), because the Python pricing oracle
+scores D-designs with the A-sensitivity and cannot reach terminal-to-terminal
+pass-through probes. Relative to the v0.4 optimum the fixture designs are 0.81–0.88
+D-efficient and 0.845 (`star3`) / 0.993 (`full_tree2_2`) A-efficient. The test now
+requires the v0.4 design to be no worse than the fixture and to be Kiefer–Wolfowitz
+optimal over every feasible route in an exhaustively enumerated box
+(`experiments/results/validation/V1_fixture_box.csv`).

@@ -28,9 +28,14 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
         plot_exp2(df; save_path = joinpath(results_dir, "exp2_d_optimality.png"))
         plot_exp3(df; save_path_A = joinpath(results_dir, "exp3_mse_A.png"),
                       save_path_D = joinpath(results_dir, "exp3_mse_D.png"))
+        plot_exp3_ratio(df; save_path_A = joinpath(results_dir, "exp3_ratio_A.png"),
+                            save_path_D = joinpath(results_dir, "exp3_ratio_D.png"))
         plot_exp4(df; save_path = joinpath(results_dir, "exp4_probes_required.png"),
                       check_path = joinpath(results_dir, "exp4_mse_vs_M_check.csv"),
                       slopes_path = joinpath(results_dir, "exp4_slopes.csv"))
+        if any(in(String.(IID_FAMILIES)), df.family)
+            plot_random_ensemble(df; save_path = joinpath(results_dir, "exp_random_ensemble.png"))
+        end
     else
         @warn "missing $scaling_path; skipping the Exp 1-4 figures"
     end

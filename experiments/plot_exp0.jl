@@ -29,6 +29,14 @@ function _exp0_panel!(ax, df, xcol::Symbol, ycol::Symbol)
     lo, hi = extrema(vcat(x, y))
     lines!(ax, [lo, hi], [lo, hi]; color = (:gray, 0.6), linestyle = :dash, linewidth = 1, label = "y = x")
 
+    # v0.4: 95% bootstrap CI of every empirical point (over its R repetitions)
+    locol, hicol = ycol == :mse_total ? (:mse_total_lo, :mse_total_hi) : (:gen_var_lo, :gen_var_hi)
+    if hasproperty(dsub, locol)
+        ylo, yhi = dsub[!, locol], dsub[!, hicol]
+        ok = isfinite.(ylo) .& isfinite.(yhi)
+        errorbars!(ax, x[ok], y[ok], y[ok] .- ylo[ok], yhi[ok] .- y[ok]; color = (:gray30, 0.35), whiskerwidth = 3)
+    end
+
     is(label) = dsub.design .== label
     starts_with(prefix) = startswith.(dsub.design, prefix)
 
@@ -68,8 +76,9 @@ end
 (`crb_a` vs `mse_total`), D-criterion (`crb_d` vs `gen_var`)}, both log-log with a
 `y = x` reference line. `:A_opt`/`:D_opt` are drawn as a star/diamond, `:uniform` and
 `:seed_uniform` as labelled squares, `:mix_λ` as a connected line, `:random_k` as small
-grey dots. Each panel title reports the Pearson correlation of `log y` vs `log x` and the
-`y/x` ratio at that column's optimal design (both should sit near 1).
+grey dots; grey whiskers are 95% bootstrap CIs over the R repetitions (v0.4). Each panel
+title reports the Pearson correlation of `log y` vs `log x` and the `y/x` ratio at that
+column's optimal design (both should sit near 1). `gen_var` is Wishart-corrected (v0.4).
 """
 function plot_exp0(df::DataFrame; save_path::Union{Nothing,AbstractString} = joinpath(@__DIR__, "results", "exp0_mse_vs_criterion.png"))
     fig = Figure(size = (1000, 850))

@@ -51,3 +51,14 @@ let (edges, terminals) = star(3)
     Xbad = [8 0 0; 0 8 0]     # only spans 2 of 3 directions
     @test_throws ArgumentError estimate(net, Xbad, [1000, 1000], [900, 900])
 end
+
+# --- v0.4 warm start: both inits reach the same maximum of the likelihood ---
+let (edges, terminals) = full_tree(2, 2), θ = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3]
+    net = Network(edges, terminals, θ; routing = EulerTrail())
+    ex = design_experiment(net, 20_000)
+    res = simulate(net, ex; rng = Xoshiro(21))
+    a = estimate(net, ex, res)
+    b = estimate(net, ex, res; init = :unweighted)
+    @test a ≈ b atol = 1e-6
+    @test_throws ArgumentError estimate(net, ex, res; init = :bogus)
+end

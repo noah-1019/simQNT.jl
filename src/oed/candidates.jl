@@ -16,7 +16,10 @@ function box_routes(caps::AbstractVector{<:Integer}; total_max = nothing)
         (total_max === nothing || s <= total_max) || continue
         push!(rows, v)
     end
-    return isempty(rows) ? zeros(Int, 0, N) : reduce(vcat, (permutedims(r) for r in rows))
+    # reduce(hcat, ::Vector{Vector}) has a specialized single-allocation method; the
+    # previous reduce(vcat, generator) concatenated pairwise and was quadratic in the
+    # row count (minutes at 10^5 rows).
+    return isempty(rows) ? zeros(Int, 0, N) : permutedims(reduce(hcat, rows))
 end
 box_routes(N::Integer, cap::Integer; kw...) = box_routes(fill(cap, N); kw...)
 
@@ -102,6 +105,36 @@ function out_and_back_seed(net::Network)
     return isempty(rows) ? zeros(Int, 0, N) : reduce(vcat, (permutedims(r) for r in rows))
 end
 
+# Single-pass probes: for every pair of distinct terminals, the indicator of one
+# shortest path between them (BFS, ties broken by vertex order). Each is an open
+# trail from terminal to terminal that crosses every edge on it once, so it is
+# feasible under both routings. Capped at `max_pairs` pairs (closest first).
+# column_generation uses them as extra pricing starts: no out-and-back probe
+# and no local move from one reaches a pass-through like [1,0,1] on a star.
+function pass_through_routes(net::Network; max_pairs::Integer = 200)
+    N = nchannels(net)
+    g = net.graph
+    T = [net.label2vertex[t] for t in net.terminals]
+    rows = Tuple{Int,Vector{Int}}[]
+    for (a, s) in enumerate(T)
+        ds = dijkstra_shortest_paths(g, s)
+        for t in T[(a+1):end]
+            ds.dists[t] < typemax(Int) || continue
+            n = zeros(Int, N)
+            v = t
+            while v != s
+                u = ds.parents[v]
+                n[net.edge_index[(min(u, v), max(u, v))]] += 1
+                v = u
+            end
+            push!(rows, (ds.dists[t], n))
+        end
+    end
+    sort!(rows; by = first)
+    rows = unique(last.(rows))[1:min(max_pairs, length(rows))]
+    return isempty(rows) ? zeros(Int, 0, N) : reduce(vcat, permutedims.(rows))
+end
+
 # Which parameter combinations can any protocol on this network estimate?
 #
 # The feasible walk vectors span R^N precisely when every channel lies in a
@@ -127,62 +160,107 @@ end
 # Pricing oracle for a constrained network: hill-climb psi over feasible
 # traversal vectors. This is the step a learned policy would replace.
 #
-# Move set depends on routing: EulerTrail uses +-2e_i and +-(e_i+e_j) for
-# i<j (parity-preserving/repairing moves); HadamardShield has no parity
-# constraint, so it additionally tries +-e_i first (needed to reach odd
-# counts such as 3e_3).
+#     A:  psi(n) = w(n) n^T D^-1 M^-2 D^-1 n      (bound tr M^-1)
+#     D:  psi(n) = w(n) n^T D^-1 M^-1 D^-1 n      (bound N)
+#
+# i.e. psi(n) = w(n) n^T B n with B = D^-1 core D^-1. Before v0.4 the A core was
+# used for every criterion, so D-designs were priced with the wrong sensitivity.
+#
+# Move set depends on routing: EulerTrail uses +-2e_i, +-(e_i+e_j) and
+# +-(e_i-e_j) for i<j (the moves that keep or repair Euler parity; the
+# mixed-sign pair was added in v0.4 -- without it a star cannot move from the
+# out-and-back [0,0,2] to the pass-through [1,0,1]); HadamardShield has no
+# parity constraint, so it additionally tries +-e_i first (needed to reach odd
+# counts such as 3e_3). Search is first-improvement in that fixed move order.
+# A move changes at most two coordinates, so its score is updated in O(1) from
+# Bn and <n, l>; feasibility (the expensive part) is only checked for moves
+# that would be accepted on score. Both are exact rewrites of the original
+# loop -- the same move is accepted at every step.
 function price_local(net::Network, q::AbstractVector{<:Real}, M::AbstractMatrix{<:Real}, starts;
-                      iters::Integer = 400)
+                      iters::Integer = 400, criterion::Symbol = :A)
+    found = _price_local_all(net, q, M, starts; iters, criterion)
+    isempty(found) && return (nothing, -Inf)
+    k = argmax([v for (_, v) in found])
+    return found[k]
+end
+
+# Every start's local optimum, deduplicated (first occurrence kept), as (n, psi)
+# pairs in start order. Starts that are infeasible are skipped.
+function _price_local_all(net::Network, q::AbstractVector{<:Real}, M::AbstractMatrix{<:Real}, starts;
+                           iters::Integer = 400, criterion::Symbol = :A)
+    criterion in (:A, :D) || throw(ArgumentError("pricing implemented for :A and :D"))
     N = length(q)
     Di = Diagonal(1 ./ q)
-    Mi = inv(M)
-    B = Di * (Mi * Mi) * Di
-    logq = log.(q)
+    Mi = inv(Matrix(M))
+    core = criterion == :A ? Mi * Mi : Mi
+    B = Matrix(Symmetric(Di * core * Di))
+    l = log_shrinkage(q)
 
-    function psi(n::AbstractVector{<:Real})
-        Q2 = exp(2 * dot(n, logq))
-        Q2 >= 1 - 1e-14 && return -Inf
-        return 4 * Q2 / (1 - Q2) * dot(n, B * n)
-    end
-
-    moves = Vector{Int}[]
+    # moves as sparse (i, a, j, b): delta = a e_i + b e_j (j == 0 -> single coordinate)
+    moves = NTuple{4,Int}[]
     if net.routing isa HadamardShield
         for i in 1:N
-            e = zeros(Int, N); e[i] = 1
-            push!(moves, copy(e)); push!(moves, -e)
+            push!(moves, (i, 1, 0, 0)); push!(moves, (i, -1, 0, 0))
         end
     end
     for i in 1:N
-        e = zeros(Int, N); e[i] = 2
-        push!(moves, copy(e)); push!(moves, -e)
+        push!(moves, (i, 2, 0, 0)); push!(moves, (i, -2, 0, 0))
         for j in (i+1):N
-            f = zeros(Int, N); f[i] = 1; f[j] = 1
-            push!(moves, copy(f)); push!(moves, -f)
+            push!(moves, (i, 1, j, 1)); push!(moves, (i, -1, j, -1))
         end
     end
+    for i in 1:N, j in (i+1):N
+        push!(moves, (i, 1, j, -1)); push!(moves, (i, -1, j, 1))
+    end
 
-    best, bestv = nothing, -Inf
+    score(u, quad) = u <= 1e-14 ? -Inf : 4 / expm1(2u) * quad
+
+    out = Tuple{Vector{Int},Float64}[]
+    seen = Set{Vector{Int}}()
+    m = zeros(Int, N)
     for s in starts
         n = Int.(collect(s))
         feasible(net, n) || continue
-        v = psi(Float64.(n))
+        Bn = B * n
+        quad = dot(n, Bn)
+        u = dot(n, l)
+        tot = sum(n)
+        v = score(u, quad)
         for _ in 1:iters
             improved = false
-            for dmv in moves
-                m = n .+ dmv
-                (any(<(0), m) || sum(m) == 0 || !feasible(net, m)) && continue
-                vv = psi(Float64.(m))
-                if vv > v + 1e-12
-                    n, v = m, vv
-                    improved = true
-                    break
+            for (i, a, j, b) in moves
+                ni = n[i] + a
+                ni < 0 && continue
+                if j == 0
+                    tot + a == 0 && continue
+                    qd = quad + 2a * Bn[i] + a * a * B[i, i]
+                    uu = u + a * l[i]
+                else
+                    nj = n[j] + b
+                    nj < 0 && continue
+                    tot + a + b == 0 && continue
+                    qd = quad + 2 * (a * Bn[i] + b * Bn[j]) + a * a * B[i, i] + 2a * b * B[i, j] + b * b * B[j, j]
+                    uu = u + a * l[i] + b * l[j]
                 end
+                vv = score(uu, qd)
+                vv > v + 1e-12 || continue
+                copyto!(m, n); m[i] = ni; j == 0 || (m[j] += b)
+                feasible(net, m) || continue
+                copyto!(n, m)
+                for r in 1:N
+                    Bn[r] += a * B[r, i] + (j == 0 ? 0.0 : b * B[r, j])
+                end
+                quad, u, v = qd, uu, vv
+                tot += a + (j == 0 ? 0 : b)
+                improved = true
+                break
             end
             improved || break
         end
-        if v > bestv
-            best, bestv = copy(n), v
+        if !(n in seen)
+            push!(seen, copy(n))
+            push!(out, (copy(n), v))
         end
     end
-    return (best, bestv)
+    return out
 end

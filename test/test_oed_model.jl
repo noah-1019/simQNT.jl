@@ -39,3 +39,13 @@ X = [0 0 2; 0 2 0; 8 0 0]
 counts = simQNT.efficient_apportionment([0.569406, 0.321738, 0.108856], 1000)
 @test qfim(X, counts, q) ≈ info_matrix(Float64.(counts), X, q)
 @test qcrb(X, counts, q) ≈ 0.001173961349 rtol = 1e-6
+
+# --- v0.4 numerics: log-shrinkage weights (expm1 form) vs BigFloat ---
+let q = [0.999999, 0.9, 0.5, 0.1]
+    # reference w = 4Q²/(1-Q²) in BigFloat
+    for n in ([1, 0, 0, 0], [0, 3, 0, 0], [0, 0, 40, 0], [0, 0, 0, 100], [1, 1, 1, 1])
+        Qb = prod(big.(q) .^ n)
+        wb = 4Qb^2 / (1 - Qb^2)
+        @test simQNT.weights(permutedims(n), q)[1] ≈ Float64(wb) rtol = 1e-12
+    end
+end

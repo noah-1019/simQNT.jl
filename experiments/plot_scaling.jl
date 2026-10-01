@@ -11,10 +11,12 @@ include("common.jl")
 const FAMILY_TITLES = Dict(
     :star          => "star  (V = N+1)",
     :dumbbell      => "dumbbell  (V = N+1)",
-    :random_sparse => "random sparse  (⟨deg⟩ ≈ 3)",
-    :random_dense  => "random dense  (density ≈ ½)",
+    :random_sparse => "random sparse, nested  (⟨deg⟩ ≈ 3)",
+    :random_dense  => "random dense, nested  (density ≈ ½)",
     :tree          => "tree  (V = N+1)",
     :path          => "path  (V = N+1)",
+    :random_sparse_iid => "random sparse, independent per N",
+    :random_dense_iid  => "random dense, independent per N",
 )
 const _GOOD_STATUS = ("optimal", "closed_form")
 const _NOISE_STYLE = (("BitFlip", :dodgerblue), ("Depolarizing", :orangered))
@@ -28,17 +30,29 @@ function _savefig(fig::Figure, save_path::Union{Nothing,AbstractString})
     println("wrote ", save_path, " and ", pdf_path)
 end
 
-# Aggregate `ycol` over the r draws sharing an N, mean ± std, restricted to rows with a
-# "good" design status (:optimal / :closed_form); rows with any other status are returned
-# separately (un-aggregated) so the caller can draw them as hollow markers.
+# Aggregate `ycol` over the r draws sharing an N: mean, std and the number n of good
+# draws with a finite value, restricted to rows with a "good" design status (:optimal /
+# :closed_form); rows with any other status are returned separately (un-aggregated) so
+# the caller can draw them as hollow markers. `full` marks the N whose mean rests on at
+# least half of the line's draw count (the largest n at any N of the line); sparse
+# points are drawn hollow and without a band (v0.4: previously a 1-draw point looked
+# like a 10-draw mean).
 function _aggregate(df::DataFrame, ycol::Symbol)
     good = df[in.(df.status, Ref(_GOOD_STATUS)), :]
+    good = good[isfinite.(coalesce.(good[!, ycol], NaN)), :]
     bad = df[.!in.(df.status, Ref(_GOOD_STATUS)), :]
-    g = isempty(good) ? DataFrame(N = Int[], m = Float64[], s = Float64[]) :
-        combine(groupby(good, :N), ycol => mean => :m, ycol => (v -> std(v)) => :s)
+    g = isempty(good) ? DataFrame(N = Int[], m = Float64[], s = Float64[], n = Int[]) :
+        combine(groupby(good, :N), ycol => mean => :m, ycol => (v -> length(v) > 1 ? std(v) : 0.0) => :s,
+                nrow => :n)
     sort!(g, :N)
+    nmax = nrow(g) == 0 ? 0 : maximum(g.n)
+    g.full = g.n .>= nmax / 2
     return g, bad
 end
+
+# Lower edge of a ±1 std band on a log axis: clipped at mean/10 so a band whose std
+# exceeds its mean does not run to 1e-10 (v0.4; the dumbbell N = 3 artefact).
+_band_lo(m, s) = max.(m .- s, m ./ 10)
 
 # One family panel: mean ± 1 std band + line for `ycol` per noise (hollow markers for
 # non-good statuses), plus, if `refcol !== nothing`, a thin dashed same-color line of
@@ -50,11 +64,13 @@ function _panel!(ax, dfam::DataFrame, ycol::Symbol, refcol::Union{Nothing,Symbol
         isempty(dn) && continue
         g, bad = _aggregate(dn, ycol)
         if nrow(g) > 0
-            lo = max.(g.m .- g.s, g.m .* 1e-6)
-            hi = g.m .+ g.s
-            band!(ax, g.N, lo, hi; color = (color, 0.15))
+            f = g[g.full, :]
+            nrow(f) > 0 && band!(ax, f.N, _band_lo(f.m, f.s), f.m .+ f.s; color = (color, 0.15))
             lines!(ax, g.N, g.m; color, linewidth = 2, label = noise_tag)
-            scatter!(ax, g.N, g.m; color, markersize = 8)
+            scatter!(ax, f.N, f.m; color, markersize = 8)
+            sp = g[.!g.full, :]
+            nrow(sp) > 0 && scatter!(ax, sp.N, sp.m; color = :white, strokecolor = color, strokewidth = 1.5,
+                                     markersize = 9)
             drew_label = true
         end
         if nrow(bad) > 0
@@ -84,10 +100,10 @@ same-color line (e.g. a CRB reference for an empirical-MSE `ycol`).
 """
 function panel_grid(df::DataFrame, ycol::Symbol; refcol::Union{Nothing,Symbol} = nothing,
                      ylabel::AbstractString = string(ycol), xscale::Symbol = :identity,
-                     save_path::Union{Nothing,AbstractString} = nothing)
+                     save_path::Union{Nothing,AbstractString} = nothing, families = FAMILIES)
     fig = Figure(size = (1300, 750))
     legend_drawn = false
-    for (i, family) in enumerate(FAMILIES)
+    for (i, family) in enumerate(families)
         row, col = divrem(i - 1, 3) .+ (1, 1)
         ax = Axis(fig[row, col]; xlabel = "N", ylabel, yscale = log10,
                    xscale = (xscale == :log10 ? log10 : identity), title = FAMILY_TITLES[family])
@@ -135,8 +151,104 @@ function plot_exp3(df::DataFrame; save_path_A::Union{Nothing,AbstractString} = j
     dA = df[df.criterion .== "A", :]
     figA = panel_grid(dA, :mse_total; refcol = :crb_a, ylabel = "empirical MSE (solid) / CRB (dashed), θ units", save_path = save_path_A)
     dD = df[df.criterion .== "D", :]
-    figD = panel_grid(dD, :gen_var; refcol = :crb_d, ylabel = "empirical gen. variance (solid) / CRB (dashed), θ units", save_path = save_path_D)
+    figD = panel_grid(dD, :gen_var; refcol = :crb_d, ylabel = "Wishart-corrected gen. variance (solid) / CRB (dashed)", save_path = save_path_D)
     return figA, figD
+end
+
+# Per-N mean of the per-draw ratio y_r / c_r with a 95% Monte-Carlo CI from the per-cell
+# bootstrap standard errors: se(mean) = sqrt(Σ_r se_r²) / n. For :A, y = mse_total and
+# se_r = mse_total_se / crb_a; for :D the ratio is taken in logs (log gen_var - log crb_d,
+# se_r = logvar_se) and exponentiated. Draws are independent, so the CI is for the
+# simulation noise of the plotted mean -- not the draw-to-draw spread of Exp 3's bands.
+function _ratio_table(d::DataFrame, crit::String)
+    d = d[(d.criterion .== crit) .& in.(d.status, Ref(_GOOD_STATUS)), :]
+    if crit == "A"
+        d = d[isfinite.(d.mse_total) .& isfinite.(d.mse_total_se), :]
+        d = transform(d, [:mse_total, :crb_a] => ByRow(/) => :ratio,
+                         [:mse_total_se, :crb_a] => ByRow(/) => :se)
+        g = combine(groupby(d, :N), :ratio => mean => :m, :se => (v -> sqrt(sum(v .^ 2)) / length(v)) => :se, nrow => :n)
+        g.lo = g.m .- 1.96 .* g.se
+        g.hi = g.m .+ 1.96 .* g.se
+    else
+        d = d[isfinite.(d.gen_var) .& isfinite.(d.logvar_se), :]
+        d = transform(d, [:gen_var, :crb_d] => ByRow((y, c) -> log(y / c)) => :lr)
+        g = combine(groupby(d, :N), :lr => mean => :lm, :logvar_se => (v -> sqrt(sum(v .^ 2)) / length(v)) => :se, nrow => :n)
+        g.m = exp.(g.lm)
+        g.lo = exp.(g.lm .- 1.96 .* g.se)
+        g.hi = exp.(g.lm .+ 1.96 .* g.se)
+    end
+    return sort(g, :N)
+end
+
+"""
+    plot_exp3_ratio(df; save_path_A, save_path_D) -> (Figure, Figure)
+
+Exp 3 ratios (v0.4): per family, the mean over draws of empirical/CRB -- `mse_total/crb_a`
+for A-designs, Wishart-corrected `gen_var/crb_d` for D-designs (geometric mean) -- with a
+95% Monte-Carlo CI from the per-cell bootstrap (`_ratio_table`). A CI that excludes 1
+is a real departure from the CRB, not repetition noise.
+"""
+function plot_exp3_ratio(df::DataFrame;
+                          save_path_A::Union{Nothing,AbstractString} = joinpath(@__DIR__, "results", "exp3_ratio_A.png"),
+                          save_path_D::Union{Nothing,AbstractString} = joinpath(@__DIR__, "results", "exp3_ratio_D.png"),
+                          families = FAMILIES)
+    figs = Figure[]
+    for (crit, path, ylab) in (("A", save_path_A, "mean MSE / CRB  (95% MC CI)"),
+                                ("D", save_path_D, "geo-mean gen. var. / CRB  (95% MC CI)"))
+        fig = Figure(size = (1300, 750))
+        for (i, family) in enumerate(families)
+            row, col = divrem(i - 1, 3) .+ (1, 1)
+            ax = Axis(fig[row, col]; xlabel = "N", ylabel = ylab, title = FAMILY_TITLES[family])
+            hlines!(ax, [1.0]; color = (:gray, 0.7), linestyle = :dash)
+            dfam = df[df.family .== String(family), :]
+            for (k, (noise_tag, color)) in enumerate(_NOISE_STYLE)
+                g = _ratio_table(dfam[dfam.noise .== noise_tag, :], crit)
+                nrow(g) == 0 && continue
+                x = g.N .* (k == 1 ? 0.98 : 1.02)          # small dodge so the two CIs do not overlap
+                errorbars!(ax, x, g.m, g.m .- g.lo, g.hi .- g.m; color, whiskerwidth = 6)
+                scatterlines!(ax, x, g.m; color, label = noise_tag, markersize = 7)
+            end
+            i == 1 && axislegend(ax; position = :lt, framevisible = false, labelsize = 10)
+        end
+        _savefig(fig, path)
+        push!(figs, fig)
+    end
+    return figs[1], figs[2]
+end
+
+"""
+    plot_random_ensemble(df; ε, save_path) -> Figure
+
+v0.4 ensemble figure: the two random families drawn nested in N (solid) against the
+pre-v0.4 independent-per-N draws (dashed), per noise model. Top row: Exp 1's A value;
+bottom row: Exp 4's CRB-predicted budget M_crb (log-log). Nesting removes graph-to-graph
+variation along a line; the independent draws show the ensemble spread at each N.
+"""
+function plot_random_ensemble(df::DataFrame; ε::Real = 0.01,
+                               save_path::Union{Nothing,AbstractString} = joinpath(@__DIR__, "results", "exp_random_ensemble.png"))
+    fig = Figure(size = (1000, 750))
+    d = df[(df.criterion .== "A") .& in.(df.status, Ref(_GOOD_STATUS)), :]
+    d = transform(d, [:value, :N] => ByRow((v, N) -> v / (N * ε^2)) => :M_crb)
+    for (col, (nested, iid)) in enumerate(((:random_sparse, :random_sparse_iid), (:random_dense, :random_dense_iid)))
+        for (row, (ycol, ylab, xs)) in enumerate(((:value, "tr F⁻¹ per probe (θ units)", identity),
+                                                   (:M_crb, "M required, CRB (ε = $ε)", log10)))
+            ax = Axis(fig[row, col]; xlabel = "N", ylabel = ylab, yscale = log10, xscale = xs,
+                       title = row == 1 ? replace(FAMILY_TITLES[nested], ", nested" => "") : "")
+            for (fam, ls, tag) in ((nested, :solid, "nested"), (iid, :dash, "independent"))
+                for (noise_tag, color) in _NOISE_STYLE
+                    dn = d[(d.family .== String(fam)) .& (d.noise .== noise_tag), :]
+                    isempty(dn) && continue
+                    g, _ = _aggregate(dn, ycol)
+                    f = g[g.full, :]
+                    nrow(f) > 0 && band!(ax, f.N, _band_lo(f.m, f.s), f.m .+ f.s; color = (color, ls == :solid ? 0.15 : 0.07))
+                    lines!(ax, g.N, g.m; color, linestyle = ls, linewidth = 2, label = "$noise_tag, $tag")
+                end
+            end
+            row == 1 && col == 1 && axislegend(ax; position = :rb, framevisible = false, labelsize = 9)
+        end
+    end
+    _savefig(fig, save_path)
+    return fig
 end
 
 function _loglog_slope(N::AbstractVector{<:Real}, y::AbstractVector{<:Real})
@@ -208,9 +320,11 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
         for (noise_tag, color) in _NOISE_STYLE
             dn = dfam[dfam.noise .== noise_tag, :]
             isempty(dn) && continue
+            dn = dn[isfinite.(dn.M_emp), :]
             g = sort(combine(groupby(dn, :N),
                               :M_crb => mean => :crb_m,
-                              :M_emp => mean => :emp_m, :M_emp => std => :emp_s), :N)
+                              :M_emp => mean => :emp_m, :M_emp => (v -> length(v) > 1 ? std(v) : 0.0) => :emp_s,
+                              nrow => :n), :N)
             nrow(g) == 0 && continue
             slope_crb = _loglog_slope(g.N, g.crb_m)
             slope_emp = _loglog_slope(g.N, g.emp_m)
@@ -219,9 +333,12 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
             label = @sprintf("%s  slope %.2f (%.2f)", noise_tag, slope_crb, slope_emp)
             lines!(ax, g.N, g.crb_m; color, linewidth = 2, label)
             err = replace(g.emp_s, NaN => 0.0)
-            lo_err = min.(err, g.emp_m .* (1 - 1e-9))   # keep y - lo_err > 0 under the log-y axis
+            lo_err = g.emp_m .- _band_lo(g.emp_m, err)   # keep y - lo_err > 0 under the log-y axis
             errorbars!(ax, g.N, g.emp_m, lo_err, err; color)
-            scatter!(ax, g.N, g.emp_m; color, markersize = 8)
+            full = g.n .>= maximum(g.n) / 2
+            scatter!(ax, g.N[full], g.emp_m[full]; color, markersize = 8)
+            any(.!full) && scatter!(ax, g.N[.!full], g.emp_m[.!full]; color = :white, strokecolor = color,
+                                    strokewidth = 1.5, markersize = 9)
             noise_tag == "BitFlip" && (anchor = (g.N[1], g.crb_m[1]))
             drew = true
         end
@@ -258,5 +375,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     plot_exp1(df)
     plot_exp2(df)
     plot_exp3(df)
+    plot_exp3_ratio(df)
     plot_exp4(df)
+    plot_random_ensemble(df)
 end

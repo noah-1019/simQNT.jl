@@ -224,9 +224,29 @@ end
 #
 # seed_routes must span R^N or the first information matrix is singular --
 # this is the single most common way the loop fails.
+#
+# Each round: (1) solve the design on the current candidate set X, (2) price --
+# hill-climb psi(n, xi) from many feasible starts (the heaviest `n_starts` rows
+# of X, every seed route, and every terminal-to-terminal shortest path, see
+# `pass_through_routes`) -- and (3) add up to `batch`
+# new routes whose sensitivity exceeds the Kiefer-Wolfowitz bound (tr M^-1 for
+# A, N for D) by a relative `tol`. By the equivalence theorem a route with
+# psi <= bound cannot improve the design, so the loop stops when pricing finds
+# none.
+#
+# solver = :multiplicative (default) solves step (1) with the Titterington /
+# Fellman iteration, warm-started from the previous round's weights, to a
+# relative equivalence-theorem gap of `inner_tol` on X: one N x N inverse per
+# step, no model build. solver = :sdp is the pre-v0.4 behaviour (JuMP+Clarabel
+# every round) and is kept to cross-check the first. :E always uses :sdp (the
+# multiplicative iteration has no E update).
 function column_generation(net::Network, q::AbstractVector{<:Real}, seed::AbstractMatrix{<:Integer},
                             criterion::Symbol = :A; max_rounds::Integer = 80, verbose::Bool = false,
-                            optimizer = Clarabel.Optimizer)
+                            optimizer = Clarabel.Optimizer, solver::Symbol = :multiplicative,
+                            batch::Integer = 10, tol::Real = 1e-6, inner_tol::Real = 1e-9,
+                            inner_iters::Integer = 200_000, n_starts::Integer = 60)
+    solver in (:multiplicative, :sdp) || throw(ArgumentError("solver must be :multiplicative or :sdp"))
+    criterion == :E && (solver = :sdp)
     N = length(q)
     R = Matrix{Int}(seed)
 
@@ -262,24 +282,49 @@ function column_generation(net::Network, q::AbstractVector{<:Real}, seed::Abstra
               "precision; expect an inaccurate or failed solve"
     end
 
-    d = solve_design(X, q, criterion; verbose, optimizer)
-    starts = [X[k, :] for k in 1:size(X, 1)]
+    inner(X, p0) = if solver == :sdp
+        solve_design(X, q, criterion; verbose, optimizer)
+    else
+        p, gap = multiplicative_design(X, q, criterion; iters = inner_iters, tol = inner_tol, p0)
+        val = criterion_value(criterion, info_matrix(p, X, q))
+        Design(p, Matrix(X), collect(Float64, q), criterion, val,
+               gap < 1e-6 ? :optimal : :optimal_inaccurate, findall(>(1e-6), p))
+    end
+
+    passes = pass_through_routes(net)
+    pass_starts = [passes[k, :] for k in 1:size(passes, 1)]
+    seed_starts = [R[k, :] for k in 1:size(R, 1)]
+
+    d = inner(X, nothing)
     rnd = 0
     for r in 1:max_rounds
         rnd = r
-        n, _ = price_local(net, q, info_matrix(d), starts)
-        (n === nothing || any(k -> X[k, :] == n, 1:size(X, 1))) && break
-
-        X = vcat(X, permutedims(n))
+        M = info_matrix(d)
+        bound = criterion == :A ? tr(inv(M)) : Float64(N)
+        # starts: the current support (heaviest first), then the remaining rows of X
+        sup = sortperm(d.p; rev = true)
+        starts = vcat([X[k, :] for k in sup[1:min(n_starts, length(sup))]], seed_starts, pass_starts)
+        found = criterion == :E ?
+            [price_local(net, q, M, starts)] :
+            _price_local_all(net, q, M, starts; criterion)
+        existing = Set(X[k, :] for k in 1:size(X, 1))
+        new = [(n, v) for (n, v) in found if n !== nothing && !(n in existing) && v > bound * (1 + tol)]
+        criterion == :E && (new = [(n, v) for (n, v) in found if n !== nothing && !(n in existing)])
+        isempty(new) && break
+        sort!(new; by = last, rev = true)
+        add = [n for (n, _) in new[1:min(batch, length(new))]]
+        K0 = size(X, 1)
+        X = vcat(X, reduce(vcat, permutedims.(add)))
+        # warm start: previous weights on the old rows, plus a 10% uniform mix so the
+        # new rows (and any row the iteration had driven to ~0) can grow
+        p0 = vcat(0.9 .* d.p, zeros(length(add))) .+ 0.1 / size(X, 1)
         try
-            d = solve_design(X, q, criterion; verbose = false, optimizer)
+            d = inner(X, p0)
         catch e
-            @warn "pricing round $r: solver failed after adding route $n ($e); returning the previous design"
+            @warn "pricing round $r: solver failed after adding $(length(add)) routes ($e); returning the previous design"
+            X = X[1:K0, :]
             break
         end
-        tail_k = min(size(X, 1), 20)
-        tail_rows = [X[k, :] for k in (size(X, 1)-tail_k+1):size(X, 1)]
-        starts = vcat(tail_rows, starts[1:min(20, length(starts))])
     end
     return d, rnd
 end

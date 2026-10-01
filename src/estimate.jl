@@ -9,12 +9,18 @@
 #
 # Paper erratum (do not "fix" the paper itself): its formula for ∂_μ p is
 # missing a factor of 2 -- see OUTLINE_v2.md §2.4 item 17 for the check.
+#
+# Evaluated in log-shrinkage coordinates u = X * (-log q), Q = e^-u: the
+# one-outcome probability 1 - p = (1 - Q)/2 = -expm1(-u)/2 has no cancellation
+# when Q -> 1, where the direct 1 - (1+Q)/2 loses the leading digits.
 function loglikelihood(net::Network, θ::AbstractVector{<:Real}, X::AbstractMatrix{<:Real},
                         shots::AbstractVector{<:Real}, zeroshots::AbstractVector{<:Real})
     q = shrink.(Ref(net.noise), θ)
-    Q = exp.(X * log.(q))
+    u = X * (-log.(q))
+    Q = exp.(-u)
     p = (1 .+ Q) ./ 2
-    return sum(@. zeroshots * log(p) + (shots - zeroshots) * log(max(1 - p, 1e-300)))
+    p1 = -expm1.(-u) ./ 2
+    return sum(@. zeroshots * log(p) + (shots - zeroshots) * log(max(p1, 1e-300)))
 end
 
 function loglikelihood_grad!(g::AbstractVector{<:Real}, net::Network, θ::AbstractVector{<:Real},
@@ -22,8 +28,9 @@ function loglikelihood_grad!(g::AbstractVector{<:Real}, net::Network, θ::Abstra
                               zeroshots::AbstractVector{<:Real})
     q = shrink.(Ref(net.noise), θ)
     dq = dshrink.(Ref(net.noise), θ)
-    Q = exp.(X * log.(q))
-    c = @. Q * (zeroshots / (1 + Q) - (shots - zeroshots) / max(1 - Q, 1e-300))
+    u = X * (-log.(q))
+    Q = exp.(-u)
+    c = @. Q * (zeroshots / (1 + Q) - (shots - zeroshots) / max(-expm1(-u), 1e-300))
     g .= (X' * c) .* (dq ./ q)
     return nothing
 end
@@ -31,8 +38,13 @@ end
 # θ̂ (MLE) from a design X and per-row (shots, zeros) counts. Rows with
 # shots == 0 are dropped before fitting; X restricted to the remaining rows
 # must have rank N (else the design is not identifiable).
+#
+# `init = :weighted` (default) is the Fisher-weighted warm start below; `init = :unweighted`
+# is the pre-v0.4 ordinary least-squares start, kept so the two can be compared
+# (experiments/validate_v04.jl). Both only choose where L-BFGS starts.
 function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVector{<:Integer},
-                   zeroshots::AbstractVector{<:Integer}; ℓmax::Real = 50.0)
+                   zeroshots::AbstractVector{<:Integer}; ℓmax::Real = 50.0, init::Symbol = :weighted)
+    init in (:weighted, :unweighted) || throw(ArgumentError("init must be :weighted or :unweighted"))
     N = size(X, 2)
     keep = findall(>(0), shots)
     isempty(keep) && throw(ArgumentError("no shots to estimate from"))
@@ -44,8 +56,15 @@ function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVec
     noise = net.noise
     tmax = θmax(noise)
 
+    # Warm start: Fisher-weighted least squares in log-shrinkage space. Per row,
+    # y = -log Q̂ estimates <x, l> with delta-method variance (1 - Q²)/(T Q²) =
+    # 1/(T w(Q)/4), so rows are weighted by T Q²/(1 - Q²). Unweighted least squares
+    # (pre-v0.4) lets a long, nearly-depolarized probe -- whose Q̂ is mostly noise --
+    # pull the start as hard as a short, informative one.
     Qhat = clamp.(2 .* zerosk ./ shotsk .- 1, 1e-3, 1 - 1e-3)
-    ℓ0 = clamp.(Xk \ (-log.(Qhat)), 1e-6, ℓmax)
+    y = -log.(Qhat)
+    wls = init == :weighted ? sqrt.(shotsk .* Qhat .^ 2 ./ (1 .- Qhat .^ 2)) : ones(length(y))
+    ℓ0 = clamp.((wls .* Xk) \ (wls .* y), 1e-6, ℓmax)
     θ0 = clamp.(unshrink.(Ref(noise), exp.(-ℓ0)), 1e-6, tmax - 1e-6)
 
     f(θ) = -loglikelihood(net, θ, Xk, shotsk, zerosk)
@@ -60,4 +79,4 @@ function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVec
     return Optim.minimizer(res)
 end
 
-estimate(net::Network, ex::Experiment, result) = estimate(net, ex.X, result.shots, result.zeros)
+estimate(net::Network, ex::Experiment, result; kw...) = estimate(net, ex.X, result.shots, result.zeros; kw...)

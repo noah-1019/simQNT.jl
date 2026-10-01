@@ -19,18 +19,29 @@ function best_length(qi::Real; cap::Union{Nothing,Integer} = nothing)
     return cands[argmax(scores)]
 end
 
+# l_i = -log(q_i) >= 0, the per-crossing log-shrinkage; Q(n) = exp(-<n, l>).
+log_shrinkage(q::AbstractVector{<:Real}) = -log.(q)
+
 # Q(n) = prod_i q_i^{n_i} for every row of X, computed in log space.
 bloch_length(X::AbstractMatrix{<:Real}, q::AbstractVector{<:Real}) = exp.(X * log.(q))
 bloch_length(n::AbstractVector{<:Real}, q::AbstractVector{<:Real}) = bloch_length(reshape(n, 1, :), q)[1]
 
-# Scalar information weights w(n) = 4 Q^2 / (1 - Q^2).
+# Scalar information weights w(n) = 4 Q^2 / (1 - Q^2), evaluated in log-shrinkage
+# coordinates: with l = -log(q) and u = <n, l> (so Q = e^-u),
+#
+#     w(n) = 4 / (e^{2u} - 1) = 4 / expm1(2u).
+#
+# The direct form computes 1 - Q^2 by cancellation, losing ~log10(1/(1-Q^2)) digits as
+# Q -> 1 (short probes on quiet edges: 1e-11 relative error at 1 - Q = 1e-6); expm1 is
+# exact to rounding there. For long probes both forms behave alike (w ≈ 4Q^2 underflows
+# once 2u > ~745 either way).
 function weights(X::AbstractMatrix{<:Real}, q::AbstractVector{<:Real}; eps::Real = 1e-12)
-    Q2 = bloch_length(X, q) .^ 2
-    bad = findall(>=(1 - eps), Q2)
+    u2 = 2 .* (X * log_shrinkage(q))
+    bad = findall(u -> -expm1(-u) <= eps, u2)            # 1 - Q^2 <= eps
     isempty(bad) || throw(ArgumentError(
         "rows $(first(bad, 5)) have Q ~ 1 (zero-length or noiseless route); " *
         "drop them from X -- they carry no information and the weight diverges"))
-    return 4 .* Q2 ./ (1 .- Q2)
+    return 4 ./ expm1.(u2)
 end
 weights(n::AbstractVector{<:Real}, q::AbstractVector{<:Real}; eps::Real = 1e-12) =
     weights(reshape(n, 1, :), q; eps)[1]

@@ -58,6 +58,20 @@ const _INSTANCE_BUILDERS = Dict(
     "full_tree2_2" => () -> full_tree(2, 2),
 )
 
+# The Python reference (constrained_reference.csv) priced D-designs with the A
+# sensitivity and had no mixed-sign (+e_i - e_j) move and no pass-through starts, so
+# its D optima -- and its star3 A optimum -- are not optimal over the feasible set: the
+# fixture designs have KW efficiency 0.40-0.57 on the exhaustive box below (see
+# experiments/validate_v04.jl). v0.4 must never be worse than the fixture, must match it
+# where the fixture was optimal, and must be certified optimal over every feasible route
+# in a box several times wider than each edge's n*.
+const _BOX_CAP = Dict("star3" => 12, "path4" => 12, "dumbbell2_2" => 9, "full_tree2_2" => 8)
+
+function _feasible_box(net, cap)
+    B = simQNT.box_routes(fill(cap, nchannels(net)))
+    return B[[feasible(net, view(B, k, :)) for k in 1:size(B, 1)], :]
+end
+
 @testset "column_generation vs constrained_reference (slow)" begin
     for row in _load_constrained_reference()
         edges, terminals = _INSTANCE_BUILDERS[row.instance]()
@@ -65,12 +79,39 @@ const _INSTANCE_BUILDERS = Dict(
         q = shrink.(Ref(BitFlip()), row.theta)
         seed = out_and_back_seed(net)
         d, rounds = column_generation(net, q, seed, row.criterion)
-        @test d.value ≈ row.phi rtol = 1e-4
+        @test d.value <= row.phi + 1e-6 * abs(row.phi)
         @test rounds <= 6
-        if row.criterion == :A
-            cert = certify(d)
-            @test cert.efficiency_bound >= 0.9999
+        box = _feasible_box(net, _BOX_CAP[row.instance])
+        @test certify(d; X_scan = box).efficiency_bound >= 0.9999
+        # where the fixture design is itself certified on the box, the optima must agree
+        fix = Design([s.p for s in row.support], reduce(vcat, permutedims.([s.n for s in row.support])), q, row.criterion)
+        if certify(fix; X_scan = box).efficiency_bound >= 0.9999
+            @test d.value ≈ row.phi rtol = 1e-6
         end
+        # the pre-v0.4 SDP inner solver reaches the same optimum on the same pricing
+        dsdp, _ = column_generation(net, q, seed, row.criterion; solver = :sdp)
+        @test dsdp.value ≈ d.value rtol = 1e-6
+    end
+end
+
+# --- pricing fixes ---
+let (edges, terminals) = star(3), θ = [0.05, 0.175, 0.3]
+    net = Network(edges, terminals, θ; routing = EulerTrail())
+    q = shrink.(Ref(BitFlip()), θ)
+    # the pass-through [1,0,1] (leaf -> hub -> leaf) is the route the fixture missed
+    @test [1, 0, 1] in [pass_through_routes(net)[k, :] for k in 1:3]
+    @test size(pass_through_routes(net), 1) == 3
+    X = [2 0 0; 0 2 0; 0 0 2]
+    M = info_matrix(fill(1 / 3, 3), X, q)
+    # mixed-sign move: from [0,0,2] the local search must be able to reach [1,0,1]
+    for crit in (:A, :D)
+        n, v = simQNT.price_local(net, q, M, [[0, 0, 2]]; criterion = crit)
+        @test v >= sensitivity(fill(1 / 3, 3), X, q, crit; X_scan = [1 0 1])[1] - 1e-9
+    end
+    # criterion-aware sensitivity: pricing's psi equals certify's psi for both criteria
+    for crit in (:A, :D)
+        found = simQNT._price_local_all(net, q, M, [[0, 2, 0]]; criterion = crit, iters = 0)
+        @test found[1][2] ≈ sensitivity(fill(1 / 3, 3), X, q, crit; X_scan = [0 2 0])[1] rtol = 1e-10
     end
 end
 

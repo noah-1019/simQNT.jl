@@ -21,6 +21,8 @@ default_routing(::Depolarizing) = EulerTrail()
 supports_shield(::BitFlip) = true
 supports_shield(::NoiseModel) = false
 
+
+
 @inline function _clifford!(slot::RegRef, op)
     sref = slot.reg.staterefs[slot.idx]
     sref.state[] = QC.apply!(sref.state[], op)

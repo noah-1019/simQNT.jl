@@ -17,7 +17,11 @@ let (edges, terminals) = star(3), θ = [0.05, 0.175, 0.3]
     net = Network(edges, terminals, θ; routing = EulerTrail())
     ex = design_experiment(net, 1000)
     @test sum(ex.counts) == 1000
-    @test ex.crb_exact ≈ 0.001173961349 rtol = 1e-6
+    # v0.4: 0.991971397579/M is the optimum certified over every feasible route in
+    # {0..12}^3 (test_oed_design.jl); the pre-v0.4 value 1.173961349e-3 missed the
+    # pass-through probe [1,0,1] (KW efficiency 0.57 on that box).
+    @test ex.crb_relaxed ≈ 0.991971397579e-3 rtol = 1e-8
+    @test ex.crb_exact ≈ 0.0009919729796 rtol = 1e-6
     @test 0.99 < ex.efficiency <= 1.0 + 1e-6
     @test ex.certificate.certified
 end

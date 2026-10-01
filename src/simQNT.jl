@@ -41,7 +41,7 @@ export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
        shrink, unshrink, fisher_scale, bloch_length, weights, directions, info_matrix, qfim, qcrb, n_star,
        closed_form_design, out_and_back_seed, identifiability,
        solve_design, multiplicative_design, column_generation,
-       certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency,
+       certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency, pass_through_routes,
        optimal_design, design_experiment,
        # visualization (methods live in the extension)
        visualize, visualize!

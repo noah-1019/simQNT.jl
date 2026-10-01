@@ -126,7 +126,10 @@ function run_exp0(; family::Symbol = :dumbbell, N::Integer = 7,
                        support_size = length(pruned.support),
                        crb_a = crb_a_val, crb_d = crb_d_val,
                        mse_total = m.mse_total, mse_mean = m.mse_mean, gen_var = m.gen_var,
-                       n_fail = m.n_fail)
+                       gen_var_raw = m.gen_var_raw, n_fail = m.n_fail,
+                       mse_total_se = m.mse_total_se, mse_total_lo = m.mse_total_lo, mse_total_hi = m.mse_total_hi,
+                       logvar_se = m.logvar_se, gen_var_lo = m.gen_var_lo, gen_var_hi = m.gen_var_hi,
+                       boundary_frac = m.boundary_frac)
                 push_row!(row)
                 verbose && println(row.noise, "  ", row.design, "  crb_a=", crb_a_val,
                                     "  mse_total=", m.mse_total, "  crb_d=", crb_d_val, "  gen_var=", m.gen_var)

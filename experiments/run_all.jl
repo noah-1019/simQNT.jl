@@ -1,4 +1,4 @@
-# julia --project=experiments experiments/run_all.jl          # full run (hours): all CSVs, then plot_all
+# julia --project=experiments --threads=auto experiments/run_all.jl   # full run: all CSVs, then plot_all
 # julia --project=experiments experiments/run_all.jl --quick  # smoke test (< 5 min) into results/quick/
 
 include(joinpath(@__DIR__, "common.jl"))
@@ -23,13 +23,13 @@ function run_all(; quick::Bool = "--quick" in ARGS)
     mkpath(results_dir)
 
     if quick
-        N_grid = Dict(fam => sort(N_GRID[fam])[1:min(3, length(N_GRID[fam]))] for fam in FAMILIES)
+        N_grid = Dict(fam => sort(N_GRID[fam])[1:min(3, length(N_GRID[fam]))] for fam in ALL_FAMILIES)
         exp0_kwargs = (; R_mse = 5, n_random = 5, M = 5_000)
         scaling_kwargs = (; N_grid = N_grid, R_θ = 2, R_mse = 5, M = 5_000, design_time_limit = 60.0)
         check_kwargs = (; R_mse = 5, M = 5_000)
     else
         exp0_kwargs = NamedTuple()
-        scaling_kwargs = (; design_time_limit = 60.0)
+        scaling_kwargs = (; design_time_limit = 300.0)
         check_kwargs = NamedTuple()
     end
 

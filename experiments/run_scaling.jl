@@ -11,32 +11,41 @@ using DataFrames
 include("common.jl")
 
 """
-    run_scaling(; families, N_grid, noises, criteria, R_θ, R_mse, M, θrange,
+    run_scaling(; families, N_grid, noises, criteria, iid_criteria, R_θ, R_mse, R_mse_D_extra, M, θrange,
                   design_time_limit, path, overwrite, verbose) -> DataFrame
 
 For each `family` in `families` and `noise` in `noises`, walks `N_grid[family]`
-ascending; at each `N`, draws `R_θ` independent `(graph, θ)` pairs via `draw`, and for
-each solves the `:A`- and `:D`-optimal design (`optimal_design`), prunes it, rounds it to
-an `M`-shot protocol, and records its relaxed and rounded-protocol CRBs
-(`a_value`/`d_value`, `a_crb`/`d_crb`) plus (when `R_mse > 0`) its empirical MSE /
-generalized variance over `R_mse` simulate+estimate repetitions (`mse`).
+ascending; at each `N`, draws `R_θ` independent `(graph, θ)` pairs via `draw` (nested in
+`N` for the random families, see `nested_random`), and for each solves the `:A`- and
+`:D`-optimal design (`optimal_design`), prunes it, rounds it to an `M`-shot protocol, and
+records its relaxed and rounded-protocol CRBs (`a_value`/`d_value`, `a_crb`/`d_crb`) plus
+its empirical MSE / generalized variance over repeated simulate+estimate runs (`mse`):
+`R_mse` repetitions for A rows and `max(R_mse, N + R_mse_D_extra)` for D rows (the
+generalized variance needs R > N; with the exact Wishart correction, R - N ≥ 30 keeps
+the sampling sd of log gen_var ≤ 0.025 up to N = 64). The `_iid` families only run
+`iid_criteria` (default A: the ensemble figure uses A rows only).
 
-A design solve exceeding `design_time_limit` seconds (checked after it returns, not by
-interrupting it) is recorded with `status = :timeout`; an exception is recorded as
-`status = :failed`. The very first such cell for a `(family, noise)` pair stops that
-line: no larger `N` is attempted for it, matching the outline's "walk up until it breaks"
-rule (bit-flip lines are closed-form and essentially never hit this).
+The `R_θ` draws of one `N` run in parallel on `Threads.nthreads()` threads (each cell
+has its own rng, so results do not depend on the thread count or schedule; BLAS is
+pinned to one thread). Simulation allocates heavily (~15 KB per shot in the register
+operations), so threads mostly contend on the stop-the-world GC: ~1.3x at 5 threads, and
+memory pressure on a loaded machine. The v0.4 results were produced with one thread. A design solve exceeding
+`design_time_limit` seconds of CPU time (checked after it returns; wall time would also
+count periods when the machine sleeps) is recorded with `status = :timeout`; an exception as `status = :failed`. If any draw of an `N` is not good, no
+larger `N` is attempted for that `(family, noise)` line.
 
 Resumable: appends to `path` (key = `(:family, :N, :r, :noise, :criterion)`), skipping
 cells already present -- including, on restart, entire `(family, noise)` lines already
 known (from earlier rows in the file) to have timed out or failed at some `N`. Returns
 the full `DataFrame` read back from `path`.
 """
-function run_scaling(; families = FAMILIES, N_grid = N_GRID, noises = (BitFlip(), Depolarizing()),
-                      criteria = (:A, :D), R_θ::Integer = 10, R_mse::Integer = 30, M::Integer = 20_000,
-                      θrange::Tuple{<:Real,<:Real} = (0.05, 0.3), design_time_limit::Real = 300.0,
+function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFlip(), Depolarizing()),
+                      criteria = (:A, :D), iid_criteria = (:A,), R_θ::Integer = 10, R_mse::Integer = 30, R_mse_D_extra::Integer = 30,
+                      M::Integer = 20_000, θrange::Tuple{<:Real,<:Real} = (0.05, 0.3),
+                      design_time_limit::Real = 300.0,
                       path::AbstractString = joinpath(@__DIR__, "results", "scaling.csv"),
                       overwrite::Bool = false, verbose::Bool = true)
+    LinearAlgebra.BLAS.set_num_threads(1)
     dead = Set{Tuple{String,String}}()   # (family, noise) pairs already known (from a prior run) to be stuck
     if !overwrite && isfile(path)
         existing = CSV.read(path, DataFrame)
@@ -44,80 +53,99 @@ function run_scaling(; families = FAMILIES, N_grid = N_GRID, noises = (BitFlip()
             row.status in ("timeout", "failed") && push!(dead, (row.family, row.noise))
         end
     end
+    printlk = ReentrantLock()
 
     withcsv(path; key = (:family, :N, :r, :noise, :criterion), overwrite) do push_row!, done
         for family in families, noise in noises
             noise_tag = String(_noise_tag(noise))
             (String(family), noise_tag) in dead && continue
-
             grid = sort(N_grid[family])
-            stopped = false
             for N in grid
-                stopped && break
-                for r in 1:R_θ
-                    stopped && break
-                    edges, terminals, θ = draw(family, N, r; θrange)
+                bad = Threads.Atomic{Bool}(false)
+                Threads.@threads :dynamic for r in 1:R_θ
+                    edges, terminals, θ = draw(family, N, r; θrange, grid = N_grid[family])
                     net = network(edges, terminals, θ, noise)
-
-                    for criterion in criteria
+                    for criterion in (family in IID_FAMILIES ? iid_criteria : criteria)
                         key = (String(family), N, r, noise_tag, String(criterion))
                         done(key) && continue
-
-                        t = 0.0
-                        design = nothing
-                        status = :failed
-                        err = ""
-                        try
-                            t = @elapsed design = optimal_design(net; criterion)
-                            status = t > design_time_limit ? :timeout : design.status
-                        catch e
-                            err = sprint(showerror, e)
-                        end
-                        good = status ∉ (:timeout, :failed)
-
-                        support_size, cert_bound, value = missing, NaN, NaN
-                        crb_a_val, crb_d_val = NaN, NaN
-                        m = (mse_total = NaN, mse_mean = NaN, mse_max = NaN, gen_var = NaN, bias_max = NaN, n_fail = 0)
-                        mse_seconds = NaN
-
-                        if good
-                            pruned = prune(design)
-                            cert = certify(design)
-                            X, counts = protocol_matrix(pruned, M)
-                            value = criterion == :A ? a_value(design, noise) : d_value(design, noise)
-                            crb_a_val = a_crb(net, X, counts)
-                            crb_d_val = d_crb(net, X, counts)
-                            support_size = length(pruned.support)
-                            cert_bound = cert.efficiency_bound
-                            if R_mse > 0
-                                mse_seconds = @elapsed m = mse(net, X, counts, θ; R = R_mse,
-                                                                rng = sim_rng(family, N, r, noise, criterion))
-                            end
-                        end
-
-                        row = (family = String(family), N = N, V = nnodes(net), n_terminals = length(terminals),
-                               r = r, noise = noise_tag, routing = String(nameof(typeof(net.routing))),
-                               criterion = String(criterion), status = String(status), design_seconds = t,
-                               support_size = support_size, certificate_bound = cert_bound, value = value,
-                               crb_a = crb_a_val, crb_d = crb_d_val, M = M, R_mse = R_mse,
-                               mse_total = m.mse_total, mse_mean = m.mse_mean, mse_max = m.mse_max,
-                               gen_var = m.gen_var, bias_max = m.bias_max, n_fail = m.n_fail,
-                               mse_seconds = mse_seconds, err = err)
+                        row = _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals, θ;
+                                            M, R_mse = criterion == :D ? max(R_mse, N + R_mse_D_extra) : R_mse,
+                                            design_time_limit)
                         push_row!(row)
-                        verbose && println(row.family, "  N=", N, "  r=", r, "  noise=", noise_tag,
-                                            "  crit=", criterion, "  status=", status, "  t=", round(t, digits = 1), "s")
-
-                        if !good
-                            push!(dead, (String(family), noise_tag))
-                            stopped = true
-                            break
+                        row.status in ("timeout", "failed") && (bad[] = true)
+                        verbose && lock(printlk) do
+                            println(row.family, "  N=", N, "  r=", r, "  noise=", noise_tag, "  crit=", criterion,
+                                    "  status=", row.status, "  t=", round(row.design_seconds, digits = 2), "s",
+                                    "  mse_t=", round(row.mse_seconds, digits = 1), "s  [thread ", Threads.threadid(), "]")
                         end
                     end
+                end
+                if bad[]
+                    push!(dead, (String(family), noise_tag))
+                    break
                 end
             end
         end
     end
     return CSV.read(path, DataFrame)
+end
+
+# Process CPU time in seconds (POSIX clock(), CLOCKS_PER_SEC = 1e6 on macOS and Linux).
+# Unlike wall time it does not advance while the machine sleeps. With one Julia thread
+# it is the CPU time of the current cell; with several it over-counts, so the v0.4
+# results were produced single-threaded.
+_cpu_seconds() = ccall(:clock, Culong, ()) / 1e6
+
+function _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals, θ;
+                       M, R_mse, design_time_limit)
+    t = 0.0
+    tc = 0.0
+    design = nothing
+    status = :failed
+    err = ""
+    try
+        c0 = _cpu_seconds()
+        t = @elapsed design = optimal_design(net; criterion)
+        tc = _cpu_seconds() - c0
+        # the limit is on CPU time: wall time also counts any period the machine sleeps
+        status = tc > design_time_limit ? :timeout : design.status
+    catch e
+        err = sprint(showerror, e)
+    end
+    good = status ∉ (:timeout, :failed)
+
+    support_size, cert_bound, value = missing, NaN, NaN
+    crb_a_val, crb_d_val = NaN, NaN
+    m = mse_nan()
+    mse_seconds = NaN
+    mse_cpu = NaN
+    if good
+        pruned = prune(design)
+        cert = certify(design)
+        X, counts = protocol_matrix(pruned, M)
+        value = criterion == :A ? a_value(design, noise) : d_value(design, noise)
+        crb_a_val = a_crb(net, X, counts)
+        crb_d_val = d_crb(net, X, counts)
+        support_size = length(pruned.support)
+        cert_bound = cert.efficiency_bound
+        if R_mse > 0
+            c0 = _cpu_seconds()
+            mse_seconds = @elapsed m = mse(net, X, counts, θ; R = R_mse,
+                                            rng = sim_rng(family, N, r, noise, criterion))
+            mse_cpu = _cpu_seconds() - c0
+        end
+    end
+    return (family = String(family), N = N, V = nnodes(net), n_terminals = length(terminals),
+            r = r, noise = noise_tag, routing = String(nameof(typeof(net.routing))),
+            criterion = String(criterion), status = String(status), design_seconds = t,
+            support_size = support_size, certificate_bound = cert_bound, value = value,
+            crb_a = crb_a_val, crb_d = crb_d_val, M = M, R_mse = R_mse,
+            mse_total = m.mse_total, mse_mean = m.mse_mean, mse_max = m.mse_max,
+            gen_var = m.gen_var, gen_var_raw = m.gen_var_raw, bias_max = m.bias_max, n_fail = m.n_fail,
+            mse_total_se = m.mse_total_se, mse_total_lo = m.mse_total_lo, mse_total_hi = m.mse_total_hi,
+            logvar_se = m.logvar_se, gen_var_lo = m.gen_var_lo, gen_var_hi = m.gen_var_hi,
+            boundary_frac = m.boundary_frac, mse_seconds = mse_seconds, err = err,
+            design_cpu_seconds = tc, mse_cpu_seconds = mse_cpu)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
