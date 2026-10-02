@@ -324,18 +324,25 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
             g = sort(combine(groupby(dn, :N),
                               :M_crb => mean => :crb_m,
                               :M_emp => mean => :emp_m, :M_emp => (v -> length(v) > 1 ? std(v) : 0.0) => :emp_s,
+                              :boundary_frac => (b -> (v = filter(isfinite, collect(skipmissing(b))); isempty(v) ? 0.0 : mean(v))) => :bfrac,
                               nrow => :n), :N)
             nrow(g) == 0 && continue
+            # M_emp extrapolates MSE ∝ 1/M, which holds only in the MLE's asymptotic regime.
+            # Where more than 1% of estimates sit on the parameter box (the CRB exceeds
+            # what the bounded estimator can show), M_emp is drawn hollow and excluded from
+            # the empirical slope; the CRB line is unaffected.
+            asym = g.bfrac .<= 0.01
             slope_crb = _loglog_slope(g.N, g.crb_m)
-            slope_emp = _loglog_slope(g.N, g.emp_m)
+            slope_emp = _loglog_slope(g.N[asym], g.emp_m[asym])
             push!(slope_rows, (family = String(family), noise = noise_tag, slope_crb = slope_crb,
-                                slope_emp = slope_emp, N_min = minimum(g.N), N_max = maximum(g.N), n_points = nrow(g)))
+                                slope_emp = slope_emp, N_min = minimum(g.N), N_max = maximum(g.N), n_points = nrow(g),
+                                n_points_emp = sum(asym)))
             label = @sprintf("%s  slope %.2f (%.2f)", noise_tag, slope_crb, slope_emp)
             lines!(ax, g.N, g.crb_m; color, linewidth = 2, label)
             err = replace(g.emp_s, NaN => 0.0)
             lo_err = g.emp_m .- _band_lo(g.emp_m, err)   # keep y - lo_err > 0 under the log-y axis
             errorbars!(ax, g.N, g.emp_m, lo_err, err; color)
-            full = g.n .>= maximum(g.n) / 2
+            full = (g.n .>= maximum(g.n) / 2) .& asym
             scatter!(ax, g.N[full], g.emp_m[full]; color, markersize = 8)
             any(.!full) && scatter!(ax, g.N[.!full], g.emp_m[.!full]; color = :white, strokecolor = color,
                                     strokewidth = 1.5, markersize = 9)

@@ -135,6 +135,40 @@ function pass_through_routes(net::Network; max_pairs::Integer = 200)
     return isempty(rows) ? zeros(Int, 0, N) : reduce(vcat, permutedims.(rows))
 end
 
+# Out-and-back probes for every channel from each of its `k` nearest terminals (by hop
+# distance to the nearer endpoint): walk the shortest path from the terminal, cross the
+# channel, retrace -- 2·1_path + 2e_c, feasible under both routings. `out_and_back_seed`
+# keeps only the nearest terminal; pricing also needs the others, because a deep
+# bounce entered from the far side (e.g. [0,10,2,2,2] on a path) is not reachable by
+# local moves from the near-side seed [2,2,0,0,0] without passing through infeasible
+# (disconnected) vectors.
+function out_and_back_routes(net::Network; k::Integer = 3)
+    N = nchannels(net)
+    g = net.graph
+    T = [net.label2vertex[t] for t in net.terminals]
+    bfs = [dijkstra_shortest_paths(g, t) for t in T]
+    rows = Vector{Int}[]
+    seen = Set{Vector{Int}}()
+    for (c, (lu, lv)) in enumerate(net.edges)
+        u, v = net.label2vertex[lu], net.label2vertex[lv]
+        dist = [min(b.dists[u], b.dists[v]) for b in bfs]
+        for a in sortperm(dist)[1:min(k, length(T))]
+            dist[a] < typemax(Int) || continue
+            b = bfs[a]
+            x = b.dists[u] <= b.dists[v] ? u : v
+            n = zeros(Int, N)
+            n[c] = 2
+            while x != T[a]
+                y = b.parents[x]
+                n[net.edge_index[(min(x, y), max(x, y))]] += 2
+                x = y
+            end
+            n in seen || (push!(seen, n); push!(rows, n))
+        end
+    end
+    return isempty(rows) ? zeros(Int, 0, N) : reduce(vcat, permutedims.(rows))
+end
+
 # Which parameter combinations can any protocol on this network estimate?
 #
 # The feasible walk vectors span R^N precisely when every channel lies in a
@@ -171,11 +205,15 @@ end
 # mixed-sign pair was added in v0.4 -- without it a star cannot move from the
 # out-and-back [0,0,2] to the pass-through [1,0,1]); HadamardShield has no
 # parity constraint, so it additionally tries +-e_i first (needed to reach odd
-# counts such as 3e_3). Search is first-improvement in that fixed move order.
-# A move changes at most two coordinates, so its score is updated in O(1) from
-# Bn and <n, l>; feasibility (the expensive part) is only checked for moves
-# that would be accepted on score. Both are exact rewrites of the original
-# loop -- the same move is accepted at every step.
+# counts such as 3e_3).
+#
+# Search is steepest ascent: every move is scored, and the best feasible improving
+# one is taken. A move changes at most two coordinates, so its score is updated in
+# O(1) from Bn and <n, l>; feasibility (the expensive part) is only checked in
+# descending score order. (Up to v0.4-rc the search was first-improvement in the
+# fixed move order, which drifts off along whichever improving move comes first and
+# missed deep single-edge bounces such as 8e_7 -- KW violations of 1.2-2.1x the bound
+# on 11 of 420 depolarizing cells; see experiments/validate_v04.jl, V10.)
 function price_local(net::Network, q::AbstractVector{<:Real}, M::AbstractMatrix{<:Real}, starts;
                       iters::Integer = 400, criterion::Symbol = :A)
     found = _price_local_all(net, q, M, starts; iters, criterion)
@@ -218,6 +256,7 @@ function _price_local_all(net::Network, q::AbstractVector{<:Real}, M::AbstractMa
     out = Tuple{Vector{Int},Float64}[]
     seen = Set{Vector{Int}}()
     m = zeros(Int, N)
+    cand = Tuple{Float64,Int,Float64,Float64}[]
     for s in starts
         n = Int.(collect(s))
         feasible(net, n) || continue
@@ -227,24 +266,30 @@ function _price_local_all(net::Network, q::AbstractVector{<:Real}, M::AbstractMa
         tot = sum(n)
         v = score(u, quad)
         for _ in 1:iters
-            improved = false
-            for (i, a, j, b) in moves
-                ni = n[i] + a
-                ni < 0 && continue
+            # steepest ascent: score every move in O(1), then accept the best one that is
+            # feasible (feasibility is only checked in descending score order)
+            empty!(cand)
+            for (idx, (i, a, j, b)) in enumerate(moves)
+                n[i] + a < 0 && continue
                 if j == 0
                     tot + a == 0 && continue
                     qd = quad + 2a * Bn[i] + a * a * B[i, i]
                     uu = u + a * l[i]
                 else
-                    nj = n[j] + b
-                    nj < 0 && continue
+                    n[j] + b < 0 && continue
                     tot + a + b == 0 && continue
                     qd = quad + 2 * (a * Bn[i] + b * Bn[j]) + a * a * B[i, i] + 2a * b * B[i, j] + b * b * B[j, j]
                     uu = u + a * l[i] + b * l[j]
                 end
                 vv = score(uu, qd)
-                vv > v + 1e-12 || continue
-                copyto!(m, n); m[i] = ni; j == 0 || (m[j] += b)
+                vv > v + 1e-12 && push!(cand, (vv, idx, qd, uu))
+            end
+            isempty(cand) && break
+            sort!(cand; by = first, rev = true)
+            accepted = false
+            for (vv, idx, qd, uu) in cand
+                i, a, j, b = moves[idx]
+                copyto!(m, n); m[i] += a; j == 0 || (m[j] += b)
                 feasible(net, m) || continue
                 copyto!(n, m)
                 for r in 1:N
@@ -252,10 +297,10 @@ function _price_local_all(net::Network, q::AbstractVector{<:Real}, M::AbstractMa
                 end
                 quad, u, v = qd, uu, vv
                 tot += a + (j == 0 ? 0 : b)
-                improved = true
+                accepted = true
                 break
             end
-            improved || break
+            accepted || break
         end
         if !(n in seen)
             push!(seen, copy(n))

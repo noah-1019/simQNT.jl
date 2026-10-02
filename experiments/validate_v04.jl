@@ -1,6 +1,6 @@
 # Validation of the v0.4 changes (QNT_paper/update.tex cites every table this writes).
 #
-#   julia --project=experiments --threads=auto experiments/validate_v04.jl
+#   julia --project=experiments --threads=4 experiments/validate_v04.jl   (V7 needs > 1 thread)
 #
 # Writes results/validation/V*.csv. Each section is independent and documented where it
 # is defined; nothing here is used by the Exp 0-4 pipeline. The v0.3 baseline numbers are
@@ -258,7 +258,8 @@ function v7_threads(; family = :tree, N = 12, rs = 1:6)
     Threads.@threads for i in eachindex(collect(rs))
         threaded[i] = cell(collect(rs)[i])
     end
-    strip(row) = Base.structdiff(row, (design_seconds = 0, mse_seconds = 0))
+    strip(row) = Base.structdiff(row, (design_seconds = 0, mse_seconds = 0, design_cpu_seconds = 0, mse_cpu_seconds = 0))
+    Threads.nthreads() > 1 || @warn "V7 needs julia -t >1 to test anything (running with 1 thread)"
     same = all(isequal(strip(serial[i]), strip(threaded[i])) for i in eachindex(serial))
     return DataFrame([(family = String(family), N = N, cells = length(rs), threads = Threads.nthreads(), identical = same)])
 end
@@ -323,6 +324,35 @@ function v9_backends(; cells = [(:star, 8, Depolarizing()), (:dumbbell, 9, BitFl
     return DataFrame(rows)
 end
 
+# V10. Pricing completeness on the scaling cells themselves (depolarizing, EulerTrail).
+# (a) every cell whose draw is bit-identical in v0.3 (star, dumbbell, tree, path): the
+#     v0.4 design must be no worse than v0.3's (the CSV in results/v0.3);
+# (b) every cell with N <= 6: Kiefer-Wolfowitz efficiency against EVERY feasible route
+#     in the box {0..cap}^N, cap = 12 (N <= 4) or 9 (N = 5, 6).
+function v10_pricing()
+    old = CSV.read(joinpath(V03, "scaling.csv"), DataFrame)
+    old = old[(old.noise .== "Depolarizing") .& in.(old.status, Ref(("optimal", "optimal_inaccurate"))), :]
+    rows = NamedTuple[]
+    for row in eachrow(old)
+        fam = Symbol(row.family)
+        fam in (:star, :dumbbell, :tree, :path) || continue
+        crit = Symbol(row.criterion)
+        edges, terminals, θ = draw(fam, row.N, row.r)
+        net = Network(edges, terminals, θ; noise = Depolarizing())
+        d = optimal_design(net; criterion = crit)
+        v = crit == :A ? a_value(d, net.noise) : d_value(d, net.noise)
+        box_eff = NaN
+        if row.N <= 6
+            box = _feasible_box(net, row.N <= 4 ? 12 : 9)
+            box_eff = certify(d; X_scan = box).efficiency_bound
+        end
+        push!(rows, (family = row.family, N = row.N, r = row.r, criterion = row.criterion,
+                     v04_value = v, v03_value = row.value, rel_change = (v - row.value) / abs(row.value),
+                     box_eff = box_eff))
+    end
+    return DataFrame(rows)
+end
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
@@ -338,6 +368,7 @@ function validate_all(; dir = VDIR)
     w("V6_estimator.csv", v6_estimator())
     w("V2_solver.csv", v2_solver())
     w("V9_backends.csv", v9_backends())
+    w("V10_pricing.csv", v10_pricing())
     return nothing
 end
 

@@ -181,47 +181,45 @@ Reproduce the CSVs themselves (hours; resumable if killed and restarted) with
 under five minutes into `experiments/results/quick/` with
 `julia --project=experiments experiments/run_all.jl --quick`.
 
-**Exp 0 — does the relaxed CRB predict the empirical MSE?** A family of designs
+Numbers below are from the v0.4 run; `../QNT_paper/preliminaryresults.tex` has the full
+write-up and `../QNT_paper/update.tex` the changes since v0.3 and their validation.
+
+**Exp 0 — does the relaxed CRB predict the empirical MSE?** A family of 43 designs
 (A-/D-optimal, uniform, the naive `:seed_uniform` out-and-back baseline, mixtures between
-optimal and uniform, and random draws) on one fixed network (`dumbbell(3, 3)`), each
-rounded to a 20,000-shot protocol and compared, over 60 simulated repetitions, against its
-own relaxed Cramér–Rao bound. Pearson correlation of `log(empirical)` vs. `log(CRB)` is
-0.92–0.99 across all four (noise, criterion) panels, and the empirical/CRB ratio at the
-optimal design is 0.88–0.96 — the A-optimal design is the leftmost point in the MSE
-column, the D-optimal design the leftmost in the generalized-variance column.
+optimal and uniform, random draws) on `dumbbell(3, 3)`, each rounded to 20,000 shots and
+simulated 60 times. Pearson correlation of `log(empirical)` vs. `log(CRB)` is 0.91–0.99 in
+the four (noise, criterion) panels; at the optimal design empirical/CRB is 1.01–1.09 with
+every 95% interval containing 1; the A-optimal design is the leftmost point of the MSE
+column and the D-optimal design the leftmost of the generalized-variance column.
 
 ![Exp 0](experiments/results/exp0_mse_vs_criterion.png)
 
 **Exp 1/2 — A-/D-optimality vs. network size.** `tr(F⁻¹)` and `det(F⁻¹)^(1/N)` of the
-optimal design, per probe, vs. channel count `N`, for six topology families and both
-noise models. Bit-flip (closed-form under the Hadamard shield) reaches `N = 64–65` on
-every family; depolarizing (column generation under `EulerTrail`) stops between `N = 16`
-(star) and `N = 24` (path) once a solve exceeds the time budget — the two-line contrast
-*is* the result: routing away the parity constraint (the shield) is worth far more at
-large `N` than at small `N`.
+optimal design, per probe, vs. channel count `N`, for six topology families and both noise
+models. Every line reaches the end of its grid (`N = 64–65`; path 31); the slowest
+depolarizing design solve takes 93 s. Bit-flip (shield, closed form) grows as `N²` (A) and
+`N` (D); depolarizing is 1.26× bit flip on the star at every `N`, 1.9–2.6× on trees and random
+graphs at `N = 64`, and grows exponentially on the path (×1.76 per edge).
 
 ![Exp 1](experiments/results/exp1_a_optimality.png)
 ![Exp 2](experiments/results/exp2_d_optimality.png)
 
-**Exp 3 — empirical MSE of the optimal designs vs. network size.** The same cells as
-Exp 1/2, now comparing the *empirical* MSE (`mse_total` for A, `gen_var` for D, solid) to
-the relaxed CRB (dashed, same color) instead of to each other. The two curves hug each
-other closely at every plotted `N` on every family, i.e. the MLE estimator stays close to
-its asymptotic, CRB-achieving regime out to 64–65 channels at `M = 20,000` shots.
+**Exp 3 — empirical MSE of the optimal designs vs. network size.** Empirical MSE (A) and
+Wishart-corrected generalized variance (D) against the CRB of the same protocol, with 95%
+Monte-Carlo intervals (`exp3_ratio_*`). Bit flip attains the CRB out to `N = 64` (ratio
+0.92–1.09). Depolarizing networks with weakly identifiable edges are not yet asymptotic at
+20,000 shots (A ratio 1.51 random sparse, 1.33 tree at `N = 64`), and on the depolarizing
+path the CRB exceeds the parameter range itself for `N ≥ 23`.
 
 ![Exp 3 A](experiments/results/exp3_mse_A.png)
 ![Exp 3 D](experiments/results/exp3_mse_D.png)
 
-**Exp 4 — probes required for fixed per-edge precision vs. network size.** For each
-A-optimal cell, the shot budget `M` needed to reach mean per-edge MSE `≤ (0.01)²`, both
-CRB-predicted (`value / (N ε²)`) and empirically extrapolated (`M_run · mse_mean / ε²`,
-validated by `run_exp4_check`'s slope ≈ −1 check below). Fitted `log M` vs. `log N`
-slopes (`experiments/results/exp4_slopes.csv`) are 0.91–1.39 for every
-unconstrained-or-nearly-so line — bit-flip on all six families, depolarizing on
-star/dumbbell/random_dense — matching the theory's `M_req ∝ N` prediction for
-mean-per-edge precision, and rise sharply where routing is the bottleneck: depolarizing
-`tree` is 1.32 and depolarizing `path` is 3.75 (the middle of a path is reachable only via
-an `O(N)`-long detour under `EulerTrail`).
+**Exp 4 — probes required for fixed per-edge precision vs. network size.** The shot budget
+for mean per-edge MSE `≤ (0.01)²`, CRB-predicted and empirically extrapolated (validated by
+the slope ≈ −1 check). Fitted `log M` vs. `log N` slopes (`exp4_slopes.csv`) are 1.00–1.07 for
+all six bit-flip lines and 0.94–1.06 for depolarizing star, dumbbell and random graphs —
+`M_req ∝ N`, as the theory predicts for mean-per-edge precision — 1.25 for the depolarizing
+tree, and exponential growth for the depolarizing path.
 
 ![Exp 4](experiments/results/exp4_probes_required.png)
 ![Exp 4 check](experiments/results/exp4_mse_vs_M_check.png)

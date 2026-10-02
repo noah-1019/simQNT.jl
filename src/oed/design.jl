@@ -227,8 +227,9 @@ end
 #
 # Each round: (1) solve the design on the current candidate set X, (2) price --
 # hill-climb psi(n, xi) from many feasible starts (the heaviest `n_starts` rows
-# of X, every seed route, and every terminal-to-terminal shortest path, see
-# `pass_through_routes`) -- and (3) add up to `batch`
+# of X, every seed route, every terminal-to-terminal shortest path, see
+# `pass_through_routes`, and out-and-back routes to every channel from its 3
+# nearest terminals, see `out_and_back_routes`) -- and (3) add up to `batch`
 # new routes whose sensitivity exceeds the Kiefer-Wolfowitz bound (tr M^-1 for
 # A, N for D) by a relative `tol`. By the equivalence theorem a route with
 # psi <= bound cannot improve the design, so the loop stops when pricing finds
@@ -291,7 +292,7 @@ function column_generation(net::Network, q::AbstractVector{<:Real}, seed::Abstra
                gap < 1e-6 ? :optimal : :optimal_inaccurate, findall(>(1e-6), p))
     end
 
-    passes = pass_through_routes(net)
+    passes = vcat(pass_through_routes(net), out_and_back_routes(net))
     pass_starts = [passes[k, :] for k in 1:size(passes, 1)]
     seed_starts = [R[k, :] for k in 1:size(R, 1)]
 

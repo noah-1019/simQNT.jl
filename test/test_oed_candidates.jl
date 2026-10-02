@@ -63,3 +63,13 @@ ps = fill(1 / 3, 3)
 Ms = info_matrix(ps, Xs, q4)
 n_shield, ψ_shield = simQNT.price_local(net3shield, q4, Ms, [[2, 0, 0]])
 @test n_shield == [1, 0, 0]
+
+# --- out_and_back_routes: every channel entered from each of its nearest terminals ---
+let (e, t) = path(4)                                # 3 edges, terminals at both ends
+    net = Network(e, t, 0.1; noise = Depolarizing())
+    R = [out_and_back_routes(net)[k, :] for k in 1:size(out_and_back_routes(net), 1)]
+    @test [2, 2, 0] in R && [0, 2, 2] in R           # the middle edge from the left AND the right
+    @test [2, 0, 0] in R && [0, 0, 2] in R
+    @test [2, 2, 2] in R                            # an end edge from the far terminal
+    @test all(n -> feasible(net, n), R)
+end
