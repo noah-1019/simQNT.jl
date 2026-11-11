@@ -5,11 +5,12 @@ using CSV
 using DataFrames
 include(joinpath(@__DIR__, "plot_exp0.jl"))
 include(joinpath(@__DIR__, "plot_scaling.jl"))
+include(joinpath(@__DIR__, "plot_exp6.jl"))
 
 """
     plot_all(results_dir = experiments/results) -> nothing
 
-Regenerates every Exp 0-4 figure from the CSVs already present in `results_dir` (missing
+Regenerates every Exp 0-4 and Exp 6 figure from the CSVs already present in `results_dir` (missing
 CSVs are skipped with a warning, not an error, so this also works right after Phase 1 or
 2 with only some of the later CSVs written yet).
 """
@@ -35,6 +36,12 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
                       slopes_path = joinpath(results_dir, "exp4_slopes.csv"))
         if any(in(String.(IID_FAMILIES)), df.family)
             plot_random_ensemble(df; save_path = joinpath(results_dir, "exp_random_ensemble.png"))
+        end
+        exp6_path = joinpath(results_dir, "scaling_bitflip_euler.csv")
+        if isfile(exp6_path)
+            plot_exp6(CSV.read(exp6_path, DataFrame), df; save_path = joinpath(results_dir, "exp6_shield_gain.png"))
+        else
+            @warn "missing $exp6_path; skipping the Exp 6 figure"
         end
     else
         @warn "missing $scaling_path; skipping the Exp 1-4 figures"

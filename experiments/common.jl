@@ -183,7 +183,9 @@ sim_rng(family::Symbol, N::Integer, r::Integer, noise, criterion::Symbol) =
 # 1.3 Metrics (θ-units)
 # ======================================================================
 
-network(edges, terminals, θ, noise) = Network(edges, terminals, θ; noise)   # default routing, i.e. Shield / Euler
+# `routing = nothing` is the default routing of the noise model (shield for bit flip, Euler for depolarizing)
+network(edges, terminals, θ, noise, routing = nothing) =
+    isnothing(routing) ? Network(edges, terminals, θ; noise) : Network(edges, terminals, θ; noise, routing)
 
 a_value(design::Design, noise) = design.value / fisher_scale(noise)                          # tr F_θ⁻¹ per probe (A-designs only)
 d_value(design::Design, noise) = exp(design.value / size(design.X, 2)) / fisher_scale(noise)  # det(F_θ⁻¹)^{1/N} per probe (D-designs only)

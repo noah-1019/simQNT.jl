@@ -11,10 +11,11 @@ using DataFrames
 include("common.jl")
 
 """
-    run_scaling(; families, N_grid, noises, criteria, iid_criteria, R_θ, R_mse, R_mse_D_extra, M, θrange,
+    run_scaling(; families, N_grid, noises, routings, criteria, iid_criteria, R_θ, R_mse, R_mse_D_extra, M, θrange,
                   design_time_limit, path, overwrite, verbose) -> DataFrame
 
-For each `family` in `families` and `noise` in `noises`, walks `N_grid[family]`
+For each `family` in `families`, `noise` in `noises` and `routing` in `routings` (`nothing` = the noise model's
+default routing; `EulerTrail()` on a bit-flip network is Exp 6), walks `N_grid[family]`
 ascending; at each `N`, draws `R_θ` independent `(graph, θ)` pairs via `draw` (nested in
 `N` for the random families, see `nested_random`), and for each solves the `:A`- and
 `:D`-optimal design (`optimal_design`), prunes it, rounds it to an `M`-shot protocol, and
@@ -39,34 +40,35 @@ cells already present -- including, on restart, entire `(family, noise)` lines a
 known (from earlier rows in the file) to have timed out or failed at some `N`. Returns
 the full `DataFrame` read back from `path`.
 """
-function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFlip(), Depolarizing()),
+function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFlip(), Depolarizing()), routings = (nothing,),
                       criteria = (:A, :D), iid_criteria = (:A,), R_θ::Integer = 10, R_mse::Integer = 30, R_mse_D_extra::Integer = 30,
                       M::Integer = 20_000, θrange::Tuple{<:Real,<:Real} = (0.05, 0.3),
                       design_time_limit::Real = 300.0,
                       path::AbstractString = joinpath(@__DIR__, "results", "scaling.csv"),
                       overwrite::Bool = false, verbose::Bool = true)
     LinearAlgebra.BLAS.set_num_threads(1)
-    dead = Set{Tuple{String,String}}()   # (family, noise) pairs already known (from a prior run) to be stuck
+    dead = Set{Tuple{String,String,String}}()   # (family, noise, routing) triples already known (from a prior run) to be stuck
     if !overwrite && isfile(path)
         existing = CSV.read(path, DataFrame)
         for row in eachrow(existing)
-            row.status in ("timeout", "failed") && push!(dead, (row.family, row.noise))
+            row.status in ("timeout", "failed") && push!(dead, (row.family, row.noise, row.routing))
         end
     end
     printlk = ReentrantLock()
 
-    withcsv(path; key = (:family, :N, :r, :noise, :criterion), overwrite) do push_row!, done
-        for family in families, noise in noises
+    withcsv(path; key = (:family, :N, :r, :noise, :routing, :criterion), overwrite) do push_row!, done
+        for family in families, noise in noises, routing in routings
             noise_tag = String(_noise_tag(noise))
-            (String(family), noise_tag) in dead && continue
+            routing_tag = String(nameof(typeof(isnothing(routing) ? simQNT.default_routing(noise) : routing)))
+            (String(family), noise_tag, routing_tag) in dead && continue
             grid = sort(N_grid[family])
             for N in grid
                 bad = Threads.Atomic{Bool}(false)
                 Threads.@threads :dynamic for r in 1:R_θ
                     edges, terminals, θ = draw(family, N, r; θrange, grid = N_grid[family])
-                    net = network(edges, terminals, θ, noise)
+                    net = network(edges, terminals, θ, noise, routing)
                     for criterion in (family in IID_FAMILIES ? iid_criteria : criteria)
-                        key = (String(family), N, r, noise_tag, String(criterion))
+                        key = (String(family), N, r, noise_tag, routing_tag, String(criterion))
                         done(key) && continue
                         row = _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals, θ;
                                             M, R_mse = criterion == :D ? max(R_mse, N + R_mse_D_extra) : R_mse,
@@ -81,7 +83,7 @@ function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFl
                     end
                 end
                 if bad[]
-                    push!(dead, (String(family), noise_tag))
+                    push!(dead, (String(family), noise_tag, routing_tag))
                     break
                 end
             end

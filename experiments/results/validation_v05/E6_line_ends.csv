@@ -1,0 +1,7 @@
+family,N_max_attempted,statuses,N_max_solved,max_design_cpu_s,max_rounds
+dumbbell,65,optimal,65,206.60058500000002,28
+path,31,optimal,31,8.432575,4
+random_dense,64,optimal,64,28.42685,10
+random_sparse,64,optimal,64,29.598516000000018,8
+star,64,optimal/timeout,64,507.240457,59
+tree,64,optimal,64,41.239416999999975,10

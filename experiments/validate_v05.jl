@@ -88,12 +88,36 @@ function c1_slopes()
     return j
 end
 
+# Exp 6 (Phase 2): Corollary 2 on every cell that solved. Euler A value >= shield A value on the same draw
+# (bit flip, same theta), and where each line stops. `pass` = value_euler >= value_shield * (1 - 1e-8): the
+# shield design is closed form and the Euler one is solved to a relative gap of 1e-9.
+function exp6_corollary(; euler_path = joinpath(@__DIR__, "results", "scaling_bitflip_euler.csv"),
+                          shield_path = joinpath(@__DIR__, "results", "scaling.csv"))
+    e = CSV.read(euler_path, DataFrame)
+    s = CSV.read(shield_path, DataFrame)
+    s = s[(s.noise .== "BitFlip") .& (s.criterion .== "A"), :]
+    j = innerjoin(e, s; on = [:family, :N, :r], renamecols = "_euler" => "_shield")
+    return DataFrame(family = j.family, N = j.N, r = j.r, status = j.status_euler, rounds = j.rounds_euler,
+                     hit_cap = j.hit_cap_euler, value_shield = j.value_shield, value_euler = j.value_euler,
+                     gain = j.value_euler ./ j.value_shield,
+                     pass = ifelse.(j.status_euler .== "optimal", j.value_euler .>= j.value_shield .* (1 - 1e-8), missing))
+end
+
+function exp6_line_ends(; euler_path = joinpath(@__DIR__, "results", "scaling_bitflip_euler.csv"))
+    e = CSV.read(euler_path, DataFrame)
+    return combine(groupby(e, :family), :N => maximum => :N_max_attempted,
+                   :status => (s -> join(sort(unique(s)), "/")) => :statuses,
+                   [:N, :status] => ((n, s) -> maximum(n[s .== "optimal"]; init = 0)) => :N_max_solved,
+                   :design_cpu_seconds => maximum => :max_design_cpu_s, :rounds => maximum => :max_rounds)
+end
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
     w(name, df) = (CSV.write(joinpath(dir, name), df); println("wrote ", name))
     w("C1_vs_v04.csv", c1_vs_v04())
     w("C1_slopes.csv", c1_slopes())
+    isfile(joinpath(@__DIR__, "results", "scaling_bitflip_euler.csv")) && (w("E6_corollary.csv", exp6_corollary()); w("E6_line_ends.csv", exp6_line_ends()))
     return nothing
 end
 
