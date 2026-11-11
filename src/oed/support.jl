@@ -6,13 +6,19 @@
 
 # Drop near-zero weights and renormalize; returns a new Design.
 #
+# The default tol = 1e-5 (1e-4 before v0.5). On long depolarizing paths the weights dropped at 1e-4 carried
+# the routes that measure the best-informed channels; the M-shot protocol's bound was then 39x (N = 31,
+# draw 2) the relaxed bound. At 1e-5 the worst ratio over 5120 cells is 1.0001, and the support grows by
+# 0.2 routes on average (experiments/results/validation_v05/C1_prune_policy.csv). A tol tied to the shot
+# budget, 1/(2M), was tried and still left a ratio of 1.018.
+#
 # Never drops below identifiability. When per-channel information spans
 # orders of magnitude (long paths), the optimal weight on a well-informed
 # channel's route can sit far below `tol` -- it needs almost no probes, but
 # it still needs SOME -- so after thresholding, dropped routes are added back
 # heaviest-first until the kept directions span R^N. Apportionment then gives
 # each of them its one probe.
-function prune(design::Design; tol::Real = 1e-4)
+function prune(design::Design; tol::Real = 1e-5)
     keep = findall(>(tol), design.p)
     N = size(design.X, 2)
     G = directions(design.X, design.q)
@@ -107,7 +113,7 @@ function symvec(mats::AbstractVector{<:AbstractMatrix{<:Real}})
 end
 
 # Prune, then apply Caratheodory so the support is at most N(N+1)/2 + 1.
-function reduce_support(design::Design; tol::Real = 1e-4)
+function reduce_support(design::Design; tol::Real = 1e-5)
     d = prune(design; tol)
     sup = d.support
     G = directions(d.X[sup, :], d.q)
@@ -155,3 +161,16 @@ end
 # Ratio of the relaxation lower bound to the exact protocol's QCRB.
 efficiency(design::Design, X::AbstractMatrix{<:Real}, counts::AbstractVector{<:Real}) =
     (design.value / sum(counts)) / qcrb(X, counts, design.q)
+
+# What an M-shot protocol costs the network. `X`/`counts` are a protocol matrix (see `protocol_matrix`).
+#   sensing_per_shot  mean of sum(n) over the shots: channel crossings that add noise
+#   hops_per_shot     mean walk length of `compile(net, n)`: sensing crossings plus shielded transits
+#   max_hops          longest walk in the protocol
+# Under EulerTrail every hop senses, so hops == sum(n); under HadamardShield hops >= sum(n).
+function protocol_cost(net::Network, X::AbstractMatrix{<:Integer}, counts::AbstractVector{<:Integer})
+    M = sum(counts)
+    hops = [length(compile(net, view(X, k, :))) for k in 1:size(X, 1)]
+    return (sensing_per_shot = sum(counts .* vec(sum(X, dims = 2))) / M,
+            hops_per_shot = sum(counts .* hops) / M,
+            max_hops = maximum(hops))
+end

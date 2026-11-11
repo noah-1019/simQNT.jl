@@ -73,7 +73,7 @@ zeros = simulate(net, compile(net, n), shots; rng, backend = PauliFrameBackend()
 # Lower level
 q = shrink.(Ref(noise), θ)
 closed_form_design(q; criterion = :A)                   # Theorem 2
-column_generation(net, q, seed, :A)                     # returns (design, rounds)
+column_generation(net, q, seed, :A)                     # returns (design, rounds, converged); `d, rounds = ...` still works
 multiplicative_design(X, q, :A; iters, tol, p0)         # returns (p, gap)
 info_matrix(p, X, q); qfim(X, counts, q); qcrb(X, counts, q)
 sensitivity(p, X, q, :A; X_scan); certify(design; X_scan)

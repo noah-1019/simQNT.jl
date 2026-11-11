@@ -155,3 +155,22 @@ let X = 2 * Matrix{Int}(LinearAlgebra.I, 3, 3), q = [0.9, 0.65, 0.4]
     cert = certify(manual)
     @test cert.criterion == :D
 end
+
+# --- C2: column_generation reports whether it converged or ran out of rounds ---
+# Depolarizing star(8) under Euler routing (the R2 instance): the optimum needs routes beyond the seed, so one
+# round cannot be enough; the default cap of 80 is far more than it needs (R2/R14: at most 11 rounds anywhere).
+let θ = collect(range(0.05, 0.3, length = 8)), (edges, terminals) = star(8)
+    net = Network(edges, terminals, θ; noise = Depolarizing())
+    @test net.routing isa EulerTrail
+    q = shrink.(Ref(Depolarizing()), θ)
+    seed = out_and_back_seed(net)
+    d1, rounds1, converged1 = column_generation(net, q, seed, :A; max_rounds = 1)
+    @test rounds1 == 1
+    @test !converged1
+    d, rounds, converged = column_generation(net, q, seed, :A)
+    @test converged
+    @test 1 < rounds <= 20
+    @test d1.value >= d.value - 1e-9               # a capped design is never better than the converged one
+    d2, _ = column_generation(net, q, seed, :A)    # `d, rounds = ...` still destructures
+    @test d2.value == d.value
+end

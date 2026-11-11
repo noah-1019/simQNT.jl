@@ -96,16 +96,28 @@ end
 # results were produced single-threaded.
 _cpu_seconds() = ccall(:clock, Culong, ()) / 1e6
 
+# `optimal_design`, but keeping what it discards (C2): (design, column generation rounds, hit_cap).
+# Under the shield the design is closed form: 0 rounds. `hit_cap` is true when column generation did NOT end
+# with a pricing pass that found no route above the certificate bound (the round cap was reached, or an inner
+# solve failed), i.e. the design is not certified over the candidates pricing can reach.
+function _solve(net, criterion)
+    net.routing isa HadamardShield && return optimal_design(net; criterion), 0, false
+    q = shrink.(Ref(net.noise), net.θ)
+    d, rounds, converged = column_generation(net, q, out_and_back_seed(net), criterion)
+    return d, rounds, !converged
+end
+
 function _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals, θ;
                        M, R_mse, design_time_limit)
     t = 0.0
     tc = 0.0
     design = nothing
+    rounds, hit_cap = 0, false
     status = :failed
     err = ""
     try
         c0 = _cpu_seconds()
-        t = @elapsed design = optimal_design(net; criterion)
+        t = @elapsed design, rounds, hit_cap = _solve(net, criterion)
         tc = _cpu_seconds() - c0
         # the limit is on CPU time: wall time also counts any period the machine sleeps
         status = tc > design_time_limit ? :timeout : design.status
@@ -115,6 +127,7 @@ function _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals
     good = status ∉ (:timeout, :failed)
 
     support_size, cert_bound, value = missing, NaN, NaN
+    cost = (sensing_per_shot = NaN, hops_per_shot = NaN, max_hops = missing)
     crb_a_val, crb_d_val = NaN, NaN
     m = mse_nan()
     mse_seconds = NaN
@@ -127,6 +140,7 @@ function _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals
         crb_a_val = a_crb(net, X, counts)
         crb_d_val = d_crb(net, X, counts)
         support_size = length(pruned.support)
+        cost = simQNT.protocol_cost(net, X, counts)
         cert_bound = cert.efficiency_bound
         if R_mse > 0
             c0 = _cpu_seconds()
@@ -139,7 +153,9 @@ function _scaling_cell(family, N, r, noise, noise_tag, criterion, net, terminals
             r = r, noise = noise_tag, routing = String(nameof(typeof(net.routing))),
             criterion = String(criterion), status = String(status), design_seconds = t,
             support_size = support_size, certificate_bound = cert_bound, value = value,
+            rounds = rounds, hit_cap = hit_cap,
             crb_a = crb_a_val, crb_d = crb_d_val, M = M, R_mse = R_mse,
+            sensing_per_shot = cost.sensing_per_shot, hops_per_shot = cost.hops_per_shot, max_hops = cost.max_hops,
             mse_total = m.mse_total, mse_mean = m.mse_mean, mse_max = m.mse_max,
             gen_var = m.gen_var, gen_var_raw = m.gen_var_raw, bias_max = m.bias_max, n_fail = m.n_fail,
             mse_total_se = m.mse_total_se, mse_total_lo = m.mse_total_lo, mse_total_hi = m.mse_total_hi,

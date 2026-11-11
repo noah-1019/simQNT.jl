@@ -27,10 +27,73 @@ function check_row(id, quantity, expected, measured, tol; relative = false)
             tolerance = tol, relative = relative, error = err, pass = err <= tol)
 end
 
+# C1 (Phase 1): which prune policy. For every cell, the design is solved once at the v0.4 draw and
+# pruned under each candidate; `ratio` = (bound of the M-shot protocol) / (relaxed bound of the unpruned
+# design), 1 = pruning and rounding lose nothing. Candidates: the v0.4 tol = 1e-4; tol = 1e-5 and 1e-6;
+# and the shot-budget rule tol = 1/(2M), i.e. keep every weight that proportional rounding would give a shot.
+# Nothing here changes a result: it only measures. `Nmax` caps the non-path families (path: every N).
+function c1_prune_policy(; M = 20_000, Nmax = 24, tols = (1e-4, 1e-5, 0.5 / 20_000, 1e-6))
+    cells = [(fam, N, r, noise, crit) for fam in FAMILIES for N in sort(N_GRID[fam]) if (fam == :path || N <= Nmax)
+             for r in 1:10 for noise in (BitFlip(), Depolarizing()) for crit in (:A, :D)]
+    rows = Vector{Any}(undef, length(cells))
+    Threads.@threads :dynamic for k in eachindex(cells)
+        fam, N, r, noise, crit = cells[k]
+        edges, terminals, θ = draw(fam, N, r)
+        net = network(edges, terminals, θ, noise)
+        d = optimal_design(net; criterion = crit)
+        val = crit == :A ? a_value(d, noise) : d_value(d, noise)
+        out = NamedTuple[]
+        for tol in tols
+            X, counts = protocol_matrix(prune(d; tol), M)
+            crb = crit == :A ? a_crb(net, X, counts) : d_crb(net, X, counts)
+            push!(out, (family = String(fam), N = N, r = r, noise = String(_noise_tag(noise)), criterion = String(crit),
+                        tol = tol, support = size(X, 1), ratio = crb * M / val))
+        end
+        rows[k] = out
+    end
+    return DataFrame(reduce(vcat, rows))
+end
+
+# C1 / C2 / A1 (Phase 1): every cell of the rerun scaling grid against the v0.4 CSV. Per cell: v0.4 and v0.5 `value`,
+# `crb_a`, `crb_d`, `mse_total`, `support_size`, their relative changes, and the rounding efficiency
+# `value / (M * crb)` (A rows: crb_a, D rows: crb_d) of both. Plus `exp4_slopes.csv` old vs new.
+_rel(new, old) = (new - old) / abs(old)
+function c1_vs_v04(; new_path = joinpath(@__DIR__, "results", "scaling.csv"))
+    old = CSV.read(joinpath(V04, "scaling.csv"), DataFrame)
+    new = CSV.read(new_path, DataFrame)
+    key = [:family, :N, :r, :noise, :criterion]
+    j = innerjoin(old, new; on = key, renamecols = "_v04" => "_v05")
+    rows = map(eachrow(j)) do c
+        crb4 = c.criterion == "A" ? c.crb_a_v04 : c.crb_d_v04
+        crb5 = c.criterion == "A" ? c.crb_a_v05 : c.crb_d_v05
+        (family = c.family, N = c.N, r = c.r, noise = c.noise, criterion = c.criterion,
+         status_v04 = c.status_v04, status_v05 = c.status_v05,
+         value_v04 = c.value_v04, value_v05 = c.value_v05, d_value = _rel(c.value_v05, c.value_v04),
+         crb_v04 = crb4, crb_v05 = crb5, d_crb = _rel(crb5, crb4),
+         crb_a_v04 = c.crb_a_v04, crb_a_v05 = c.crb_a_v05, d_crb_a = _rel(c.crb_a_v05, c.crb_a_v04),
+         mse_total_v04 = c.mse_total_v04, mse_total_v05 = c.mse_total_v05, d_mse_total = _rel(c.mse_total_v05, c.mse_total_v04),
+         support_v04 = c.support_size_v04, support_v05 = c.support_size_v05,
+         round_eff_v04 = c.value_v04 / (c.M_v04 * crb4), round_eff_v05 = c.value_v05 / (c.M_v05 * crb5),
+         rounds = c.rounds_v05, hit_cap = c.hit_cap_v05)
+    end
+    return DataFrame(rows)
+end
+
+function c1_slopes()
+    old = CSV.read(joinpath(V04, "exp4_slopes.csv"), DataFrame)
+    new = CSV.read(joinpath(@__DIR__, "results", "exp4_slopes.csv"), DataFrame)
+    j = innerjoin(old, new; on = [:family, :noise], renamecols = "_v04" => "_v05")
+    j.d_slope_crb = j.slope_crb_v05 .- j.slope_crb_v04
+    j.d_slope_emp = j.slope_emp_v05 .- j.slope_emp_v04
+    return j
+end
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
-    # w("C1_vs_v04.csv", c1_vs_v04())      # Phase 1
+    w(name, df) = (CSV.write(joinpath(dir, name), df); println("wrote ", name))
+    w("C1_vs_v04.csv", c1_vs_v04())
+    w("C1_slopes.csv", c1_slopes())
     return nothing
 end
 

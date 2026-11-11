@@ -241,6 +241,11 @@ end
 # step, no model build. solver = :sdp is the pre-v0.4 behaviour (JuMP+Clarabel
 # every round) and is kept to cross-check the first. :E always uses :sdp (the
 # multiplicative iteration has no E update).
+#
+# Returns `(design, rounds, converged)`. `converged` is true when pricing found no route above the
+# Kiefer-Wolfowitz bound, false when the loop stopped any other way: it ran out of `max_rounds`, or a round's
+# solve failed and the previous design was returned. Callers that only want the first two values can keep
+# writing `d, rounds = column_generation(...)`.
 function column_generation(net::Network, q::AbstractVector{<:Real}, seed::AbstractMatrix{<:Integer},
                             criterion::Symbol = :A; max_rounds::Integer = 80, verbose::Bool = false,
                             optimizer = Clarabel.Optimizer, solver::Symbol = :multiplicative,
@@ -298,6 +303,7 @@ function column_generation(net::Network, q::AbstractVector{<:Real}, seed::Abstra
 
     d = inner(X, nothing)
     rnd = 0
+    converged = false
     for r in 1:max_rounds
         rnd = r
         M = info_matrix(d)
@@ -311,7 +317,10 @@ function column_generation(net::Network, q::AbstractVector{<:Real}, seed::Abstra
         existing = Set(X[k, :] for k in 1:size(X, 1))
         new = [(n, v) for (n, v) in found if n !== nothing && !(n in existing) && v > bound * (1 + tol)]
         criterion == :E && (new = [(n, v) for (n, v) in found if n !== nothing && !(n in existing)])
-        isempty(new) && break
+        if isempty(new)
+            converged = true
+            break
+        end
         sort!(new; by = last, rev = true)
         add = [n for (n, _) in new[1:min(batch, length(new))]]
         K0 = size(X, 1)
@@ -327,5 +336,5 @@ function column_generation(net::Network, q::AbstractVector{<:Real}, seed::Abstra
             break
         end
     end
-    return d, rnd
+    return d, rnd, converged
 end
