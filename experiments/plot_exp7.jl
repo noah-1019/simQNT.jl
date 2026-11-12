@@ -81,7 +81,7 @@ function plot_exp7b(df::DataFrame; T = 20_000, save_path::Union{Nothing,Abstract
             r, e = ratio(_mse_stats(cn[cn.protocol .== "uninformed", :])); push!(xs, 1.0); push!(ys, r); push!(es, e)
             ls = j == 1 ? :solid : :dash
             lines!(ax, xs, ys; color, linestyle = ls); scatter!(ax, xs, ys; color, marker, markersize = 3.5)
-            errorbars!(ax, xs, ys, es; color)
+            errorbars!(ax, xs, ys, min.(es, 0.9 .* ys), es; color)             # lower end kept positive on the log axis
             # the shield-aware first stage (bit flip only): same axes, aqua
             iso = cn[cn.protocol .== "two_stage_isolated", :]
             if !isempty(iso)
@@ -90,7 +90,7 @@ function plot_exp7b(df::DataFrame; T = 20_000, save_path::Union{Nothing,Abstract
                     r2, e2 = ratio(_mse_stats(iso[iso.f .== f, :])); push!(xi, f); push!(yi, r2); push!(ei, e2)
                 end
                 lines!(ax, xi, yi; color = COLOR_AQUA, linestyle = ls); scatter!(ax, xi, yi; color = COLOR_AQUA, marker = :utriangle, markersize = 3.5)
-                errorbars!(ax, xi, yi, ei; color = COLOR_AQUA)
+                errorbars!(ax, xi, yi, min.(ei, 0.9 .* yi), ei; color = COLOR_AQUA)
                 append!(plotted, yi)
             end
             nom, _ = ratio(_mse_stats(cn[cn.protocol .== "nominal", :]))

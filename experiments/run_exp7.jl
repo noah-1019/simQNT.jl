@@ -149,7 +149,8 @@ _boundary(θhat, tmax) = mean((θhat .<= 1e-9) .| (θhat .>= tmax - 1e-9))
 
 function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, reference, warm; Ts, fs, first_stage::Symbol = :out_and_back)
     tmax = simQNT.θmax(noise)
-    base = (family = String(family), N = N, noise = String(_noise_tag(noise)), routing = String(nameof(typeof(net.routing))), r = r, rep = rep)
+    base = (family = String(family), N = N, noise = String(_noise_tag(noise)), routing = String(nameof(typeof(net.routing))), r = r, rep = rep,
+            status = "ok", err = "")
     shield = net.routing isa HadamardShield
     iso = first_stage == :isolated
     sfx = iso ? "_isolated" : ""                                     # protocol names of the shield-aware variant
@@ -170,7 +171,17 @@ function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, referenc
                                      boundary_frac = _boundary(θh, tmax), n_probes_used = size(X, 1)), nan_extra))
         end
         for f in fs
-            t = @elapsed s = two_stage_run(net, T, f; rng1 = key(T, f, :stage1), rng2 = key(T, f, :stage2), warm, first_stage)
+            local s, t
+            try
+                t = @elapsed s = two_stage_run(net, T, f; rng1 = key(T, f, :stage1), rng2 = key(T, f, :stage2), warm, first_stage)
+            catch e
+                # the plug-in design could not be computed (e.g. an ill-conditioned information matrix on a clipped estimate:
+                # per-channel information spanning 1e15): a failed run, recorded, not a crash of the whole line
+                push!(rows, merge(base, (T = T, f = f, protocol = "two_stage" * sfx, status = "failed", err = first(sprint(showerror, e), 200),
+                                         eta = NaN, mse_total = NaN, boundary_frac = NaN, n_probes_used = 0, eta_design = NaN, clip_events = 0,
+                                         design_seconds = NaN, bound = NaN, bound_margin = NaN, bound_pass = missing)))
+                continue
+            end
             eta = efficiency_at_truth(net, s.X, s.shots; reference)
             eta_d = efficiency_at_truth(net, s.X2, s.counts2; reference)
             b = shield ? prop6_bound(θ, s.θdesign) : (rho = NaN, kappa = NaN, bound = NaN)
@@ -211,10 +222,11 @@ end
 # Merge the per-line files. Two things happen here, both printed: (1) rows are de-duplicated on the CSV key (a line that was
 # accidentally run by two processes wrote some rows twice; the first copy is kept, and the copies are bit-identical because
 # every simulation is seeded from the key); (2) the Euler (depolarizing) cells are cut to the reduced grid agreed for them,
-# `euler_r_max` draws x `euler_rep_max` repetitions, so every draw of a cell has the same number of reps (a partial run of the
+# `euler_r_max` draws x `euler_rep_max` repetitions and to N <= `euler_max_N` (the N = 64 Euler cells are infeasible, see the commit
+# message of Phase 5), so every draw of a cell has the same number of reps (a partial run of the
 # full grid would leave early draws over-represented). The shielded cells keep the full grid (10 draws x 30 reps).
 function merge_exp7b(; dir = joinpath(@__DIR__, "results", "hpc"), path = EXP7B_PATH, euler_r_max = 5, euler_rep_max = 10,
-                     include_euler::Bool = true)
+                     euler_max_N::Integer = 17, include_euler::Bool = true)
     parts = sort(filter(f -> startswith(f, "exp7b_") && endswith(f, ".csv"), readdir(dir)))
     isempty(parts) && error("no exp7b_*.csv in $dir")
     df = vcat([CSV.read(joinpath(dir, f), DataFrame) for f in parts]...; cols = :union)
@@ -222,7 +234,7 @@ function merge_exp7b(; dir = joinpath(@__DIR__, "results", "hpc"), path = EXP7B_
     key = [:family, :N, :noise, :r, :rep, :T, :f, :protocol]
     df = unique(df, key)
     n1 = nrow(df)
-    keep = (df.routing .== "HadamardShield") .| (include_euler .& (df.r .<= euler_r_max) .& (df.rep .<= euler_rep_max))
+    keep = (df.routing .== "HadamardShield") .| (include_euler .& (df.r .<= euler_r_max) .& (df.rep .<= euler_rep_max) .& (df.N .<= euler_max_N))
     df = df[keep, :]
     sort!(df, [:family, :N, :noise, :r, :rep, :T, :protocol, :f])
     CSV.write(path, df)
