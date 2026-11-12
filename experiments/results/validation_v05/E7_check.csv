@@ -1,0 +1,5 @@
+id,quantity,expected,measured,tolerance,relative,error,pass
+E7a,shield rows: 1/eta <= Proposition 6 bound (1100 rows; tolerance is the 1e-9 slack in the runner),0.0,0.0,0.0,false,0.0,true
+E7b,shield rows: max eta (<= 1),1.0,1.0,1.0e-9,false,0.0,true
+E7c,delta = 0 rows: min eta,1.0,1.0,1.0e-12,false,0.0,true
+E7d,delta = 0 rows: max eta,1.0,1.0,1.0e-12,false,0.0,true

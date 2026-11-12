@@ -172,6 +172,72 @@ function e5_rows(; path = joinpath(@__DIR__, "results", "exp5_gain.csv"))
     return s
 end
 
+# Exp 7 (Phase 5). Pass condition: under the shield with A-optimal weights, 1/eta <= Proposition 6's bound computed from
+# the row's own rho and kappa, on EVERY row. Also: the delta = 0 row has eta = 1 (it defines Phi*), and efficiencies never
+# exceed 1 under the shield (the closed form is the exact optimum there).
+function e7_check(; path = joinpath(@__DIR__, "results", "exp7_robustness.csv"))
+    d = CSV.read(path, DataFrame)
+    ok = d[d.status .∈ Ref(("closed_form", "optimal", "optimal_inaccurate")), :]
+    sh = ok[ok.routing .== "HadamardShield", :]
+    rows = [check_row("E7a", "shield rows: 1/eta <= Proposition 6 bound ($(nrow(sh)) rows; tolerance is the 1e-9 slack in the runner)",
+                      0.0, Float64(count(.!sh.bound_pass)), 0.0),
+            check_row("E7b", "shield rows: max eta (<= 1)", 1.0, maximum(sh.eta), 1e-9),
+            check_row("E7c", "delta = 0 rows: min eta", 1.0, minimum(ok[(ok.kind .== "common") .& (ok.param .== 0.0), :eta]), 1e-12),
+            check_row("E7d", "delta = 0 rows: max eta", 1.0, maximum(ok[(ok.kind .== "common") .& (ok.param .== 0.0), :eta]), 1e-12)]
+    return DataFrame(rows)
+end
+
+function e7_summary(; path = joinpath(@__DIR__, "results", "exp7_robustness.csv"))
+    d = CSV.read(path, DataFrame)
+    ok = d[d.status .∈ Ref(("closed_form", "optimal", "optimal_inaccurate")), :]
+    s = combine(groupby(ok, [:family, :N, :noise, :kind, :param]), :eta => mean => :eta_mean, :eta => minimum => :eta_min,
+                :clip_events => sum => :clip_events, nrow => :n)
+    s.margin_min = [begin
+        sub = ok[(ok.family .== r.family) .& (ok.N .== r.N) .& (ok.noise .== r.noise) .& (ok.kind .== r.kind) .& (ok.param .== r.param) .& .!isnan.(ok.bound), :]
+        isempty(sub) ? NaN : minimum(sub.bound .* sub.eta)
+    end for r in eachrow(s)]
+    return s
+end
+
+# Exp 7b. (1) the proposition's bound over (1 - f) on every shielded run, (2) eta >= (1 - f) eta_design on every run
+# (information adds; exact up to floating point), (3) per family / noise / N / T: the smallest first-stage fraction whose
+# MSE is within 2 standard errors of the oracle's, and the MSEs of nominal and uninformed relative to the oracle.
+function e7b_check(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv"))
+    d = CSV.read(path, DataFrame)
+    ts = d[d.protocol .== "two_stage", :]
+    sh = ts[ts.routing .== "HadamardShield", :]
+    rows = [check_row("E7b-a", "shield two-stage runs: bound_pass failures ($(nrow(sh)) runs; margin >= 1 - 1e-3)", 0.0, Float64(count(.!sh.bound_pass)), 0.0),
+            check_lower("E7b-b", "shield two-stage runs: min bound margin (must be >= 1; slack = rounding of the second stage)", 1.0, minimum(sh.bound_margin), 1e-3),
+            check_row("E7b-c", "all two-stage runs: violations of eta >= (1 - f) eta_design",
+                      0.0, Float64(count(ts.eta .< (1 .- ts.f) .* ts.eta_design .* (1 - 1e-12))), 0.0)]
+    return DataFrame(rows)
+end
+
+function e7b_summary(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv"), nsigma = 2.0)
+    d = CSV.read(path, DataFrame)
+    out = NamedTuple[]
+    for g in groupby(d, [:family, :N, :noise, :routing, :T])
+        stat(sub) = (m = mean(sub.mse_total), se = std(sub.mse_total) / sqrt(nrow(sub)), n = nrow(sub))
+        orc = stat(g[g.protocol .== "oracle", :])
+        fs = sort(unique(g[g.protocol .== "two_stage", :f]))
+        ratios = Dict(f => stat(g[(g.protocol .== "two_stage") .& (g.f .== f), :]) for f in fs)
+        within(s) = abs(s.m - orc.m) <= nsigma * sqrt(s.se^2 + orc.se^2)
+        smallest = findfirst(f -> within(ratios[f]), fs)
+        push!(out, (family = g.family[1], N = g.N[1], noise = g.noise[1], routing = g.routing[1], T = g.T[1], n_runs = orc.n,
+                    oracle_mse = orc.m, smallest_f_within = smallest === nothing ? NaN : fs[smallest],
+                    ratio_f002 = ratios[fs[1]].m / orc.m, ratio_f020 = ratios[fs[end]].m / orc.m,
+                    ratio_nominal = stat(g[g.protocol .== "nominal", :]).m / orc.m,
+                    ratio_uninformed = stat(g[g.protocol .== "uninformed", :]).m / orc.m,
+                    clip_per_run = mean(g[g.protocol .== "two_stage", :clip_events])))
+    end
+    return DataFrame(out)
+end
+
+# One-sided variant of `check_row`: passes when `measured >= bound - slack` (e.g. a bound margin that must be >= 1).
+check_lower(id, quantity, bound, measured, slack) =
+    (id = id, quantity = quantity, expected = bound, measured = measured, tolerance = slack, relative = false,
+     error = max(bound - measured, 0.0), pass = measured >= bound - slack)
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
@@ -180,6 +246,8 @@ function validate_all(; dir = VDIR)
     w("C1_slopes.csv", c1_slopes())
     w("E5a_vs_exp0.csv", e5_vs_exp0())
     w("E5b_common_theta.csv", e5_common_theta())
+    isfile(joinpath(@__DIR__, "results", "exp7_robustness.csv")) && (w("E7_check.csv", e7_check()); w("E7_summary.csv", e7_summary()))
+    isfile(joinpath(@__DIR__, "results", "exp7b_two_stage.csv")) && (w("E7b_check.csv", e7b_check()); w("E7b_summary.csv", e7b_summary()))
     isfile(joinpath(@__DIR__, "results", "exp5_gain.csv")) && w("E5c_ratio_check.csv", e5_rows())
     isfile(joinpath(@__DIR__, "results", "scaling_bitflip_euler.csv")) && (w("E6_corollary.csv", exp6_corollary()); w("E6_line_ends.csv", exp6_line_ends()))
     return nothing

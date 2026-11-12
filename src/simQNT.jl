@@ -26,6 +26,7 @@ include("oed/closedform.jl")
 include("oed/certificate.jl")
 include("oed/support.jl")
 include("oed/experiment.jl")
+include("solvers/solvers.jl")
 include("estimate.jl")
 include("visualize.jl")
 include("show.jl")
@@ -44,6 +45,8 @@ export Network, BitFlip, Depolarizing, EulerTrail, HadamardShield,
        solve_design, multiplicative_design, column_generation,
        certify, sensitivity, prune, reduce_support, protocol_matrix, efficiency, pass_through_routes, out_and_back_routes,
        optimal_design, design_experiment,
+       # solvers (src/solvers)
+       design_value, design_efficiency, regret,
        # visualization (methods live in the extension)
        visualize, visualize!
 

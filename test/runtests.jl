@@ -22,6 +22,9 @@ include("oracle.jl")
     @testset "oed design"      begin include("test_oed_design.jl")      end
     @testset "oed corollary"   begin include("test_oed_corollary.jl")   end
     @testset "naive designs"   begin include("test_naive_designs.jl")   end
+    @testset "solver metrics"  begin include("test_solvers_metrics.jl") end
+    @testset "robustness"      begin include("test_robustness.jl")      end
+    @testset "two stage"       begin include("test_two_stage.jl")       end
     @testset "oed experiment"  begin include("test_oed_experiment.jl")  end
     @testset "estimate"        begin include("test_estimate.jl")        end
     @testset "visualize"       begin include("test_visualize.jl")       end

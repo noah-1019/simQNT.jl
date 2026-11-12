@@ -7,11 +7,12 @@ include(joinpath(@__DIR__, "plot_exp0.jl"))
 include(joinpath(@__DIR__, "plot_scaling.jl"))
 include(joinpath(@__DIR__, "plot_exp6.jl"))
 include(joinpath(@__DIR__, "plot_exp5.jl"))
+include(joinpath(@__DIR__, "plot_exp7.jl"))
 
 """
     plot_all(results_dir = experiments/results) -> nothing
 
-Regenerates every Exp 0-6 figure from the CSVs already present in `results_dir` (missing
+Regenerates every Exp 0-7b figure from the CSVs already present in `results_dir` (missing
 CSVs are skipped with a warning, not an error, so this also works right after Phase 1 or
 2 with only some of the later CSVs written yet).
 """
@@ -57,6 +58,13 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
     else
         @warn "missing $exp5_path; skipping the Exp 5 figures"
     end
+
+    exp7_path = joinpath(results_dir, "exp7_robustness.csv")
+    isfile(exp7_path) ? plot_exp7(CSV.read(exp7_path, DataFrame); save_path = joinpath(results_dir, "exp7_robustness.png")) :
+                        @warn "missing $exp7_path; skipping the Exp 7 figure"
+    exp7b_path = joinpath(results_dir, "exp7b_two_stage.csv")
+    isfile(exp7b_path) ? plot_exp7b(CSV.read(exp7b_path, DataFrame); save_path = joinpath(results_dir, "exp7b_two_stage.png")) :
+                         @warn "missing $exp7b_path; skipping the Exp 7b figure"
     return nothing
 end
 
