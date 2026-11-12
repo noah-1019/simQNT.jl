@@ -27,6 +27,7 @@ include("oracle.jl")
     @testset "two stage"       begin include("test_two_stage.jl")       end
     @testset "constants"       begin include("test_constants.jl")       end
     @testset "certificate radius" begin include("test_certificate_radius.jl") end
+    @testset "multicast star"  begin include("test_multicast_star.jl")  end
     @testset "oed experiment"  begin include("test_oed_experiment.jl")  end
     @testset "estimate"        begin include("test_estimate.jl")        end
     @testset "visualize"       begin include("test_visualize.jl")       end

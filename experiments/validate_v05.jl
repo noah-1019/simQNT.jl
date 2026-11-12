@@ -17,6 +17,7 @@ using CSV
 using DataFrames
 include("run_scaling.jl")     # common.jl + _scaling_cell
 include("naive_designs.jl")
+include("multicast_star.jl")
 
 const VDIR = joinpath(@__DIR__, "results", "validation_v05")
 const V04 = joinpath(@__DIR__, "results", "v0.4")
@@ -283,6 +284,26 @@ function e10_summary(; path = joinpath(@__DIR__, "results", "exp10_budget.csv"))
     return s
 end
 
+# Exp 11 (Phase 9a): the Julia bounds at R1's theta (star(8), theta = range(0.05, 0.3, 8), bit flip) against the independent Python
+# preview QNT_paper/verification/multicast_preview.py (functions `unicast` and `ri_opal`, evaluated on this theta and printed to
+# 10 digits), and the plan's R3a-R3c. Per-state values; channel uses of unicast are the walk lengths of `compile` (shielded hops
+# included) against the preview's n + (n mod 2).
+function e11_check()
+    θ = collect(range(0.05, 0.3, length = 8))
+    rows = NamedTuple[]
+    u = unicast_row(θ); u1 = unicast_row(θ, 1); u2 = unicast_row(θ, 2)
+    for (id, quantity, want, got) in (
+            ("E11a", "unicast (n*) tr F^-1 per shot", 6.7156036916, u.A), ("E11a", "unicast (n*) channel uses per shot", 2.6247943157, u.uses),
+            ("E11a", "unicast n = 1 tr F^-1", 8.4222469119, u1.A), ("E11a", "unicast n = 1 channel uses", 2.0, u1.uses),
+            ("E11a", "unicast n = 2 tr F^-1", 8.5588263218, u2.A), ("E11a", "unicast n = 2 channel uses", 2.0, u2.uses),
+            ("E11b", "IE + GHZ tr F^-1 (R3a)", 1.1014285714, tr_inv(protocol_fisher(:IE, θ))),
+            ("E11b", "RI, Wang A-optimal roots, tr F^-1 (R3b)", 1.2072284917, tr_inv(protocol_fisher(:RI_Aopt, θ))),
+            ("E11b", "RI, uniform roots, tr F^-1 (R3c)", 1.2587755102, tr_inv(protocol_fisher(:RI_uniform, θ))))
+        push!(rows, check_row(id, quantity, want, got, 1e-9; relative = true))
+    end
+    return DataFrame(rows)
+end
+
 # One-sided variant of `check_row`: passes when `measured >= bound - slack` (e.g. a bound margin that must be >= 1).
 check_lower(id, quantity, bound, measured, slack) =
     (id = id, quantity = quantity, expected = bound, measured = measured, tolerance = slack, relative = false,
@@ -296,6 +317,7 @@ function validate_all(; dir = VDIR)
     w("C1_slopes.csv", c1_slopes())
     w("E5a_vs_exp0.csv", e5_vs_exp0())
     w("E5b_common_theta.csv", e5_common_theta())
+    w("E11_check.csv", e11_check())
     isfile(joinpath(@__DIR__, "results", "exp9_constants.csv")) && isfile(joinpath(@__DIR__, "results", "exp9_noise.csv")) && w("E9_check.csv", e9_check())
     isfile(joinpath(@__DIR__, "results", "exp10_budget.csv")) && w("E10_summary.csv", e10_summary())
     isfile(joinpath(@__DIR__, "results", "exp7_robustness.csv")) && (w("E7_check.csv", e7_check()); w("E7_summary.csv", e7_summary()))

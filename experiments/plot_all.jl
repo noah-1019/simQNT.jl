@@ -10,6 +10,7 @@ include(joinpath(@__DIR__, "plot_exp5.jl"))
 include(joinpath(@__DIR__, "plot_exp7.jl"))
 include(joinpath(@__DIR__, "plot_exp9.jl"))
 include(joinpath(@__DIR__, "plot_exp10.jl"))
+include(joinpath(@__DIR__, "plot_exp11.jl"))
 
 """
     plot_all(results_dir = experiments/results) -> nothing
@@ -68,6 +69,10 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
     exp10_path = joinpath(results_dir, "exp10_budget.csv")
     isfile(exp10_path) ? plot_exp10(CSV.read(exp10_path, DataFrame); save_path = joinpath(results_dir, "exp10_budget.png")) :
                          @warn "missing $exp10_path; skipping the Exp 10 figure"
+
+    exp11_path = joinpath(results_dir, "exp11_multicast.csv")
+    isfile(exp11_path) ? plot_exp11(CSV.read(exp11_path, DataFrame); save_path = joinpath(results_dir, "exp11_multicast.png")) :
+                         @warn "missing $exp11_path; skipping the Exp 11 figure"
 
     exp7_path = joinpath(results_dir, "exp7_robustness.csv")
     isfile(exp7_path) ? plot_exp7(CSV.read(exp7_path, DataFrame); save_path = joinpath(results_dir, "exp7_robustness.png")) :
