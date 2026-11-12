@@ -7,28 +7,34 @@ You are implementing and running the simulations the paper still needs. The pape
 **Implementation order, the test-first process, the solver interfaces and the reference values to
 reproduce are in `../ai_use/artifacts/PLAN_v0.5.md`. Follow it.** This README specifies each experiment.
 
+**Amended 2026-11-10:** the plan's §8 (items A1 to A8) changes the order of work, adds Exp 7b, a low-noise arm
+for Exp 5, cost columns for C2 and three theory checks, and splits Exp 11 into an analytic part and a
+simulated part. Where §8 and this README differ, §8 decides.
+
 Read these first: `../CLAUDE.md` (the model), `common.jl`, `run_scaling.jl`, and the paper's
 Sections V to VIII. Numbers already in the paper were recomputed from the CSVs by
 `../../QNT_paper/verification/`, so treat those scripts as examples of how to check your own.
 
 ## Status and order of work
 
-| ID | Task | Paper point it answers | Depends on |
+| ID | Task | Paper point it answers | Status (v0.5, Track A) |
 |---|---|---|---|
-| C1 | Fix the `prune` threshold, rerun the scaling grid | Checklist #8 | |
-| C2 | Record column generation rounds | Global optimality | Do together with C1 |
-| Exp 6 | Bit flip with Euler routing | #3, what the shield buys | C1 |
-| Exp 5 | Gain over naive designs versus N | #2 | C1 |
-| Exp 9 | Constants and noise-strength sweep | #4 | C1 |
-| Exp 10 | Shot-budget sweep | #5 | C1 |
-| Exp 7 | Robustness to the design point | #1 | C1 |
-| Exp 8 | Adaptive solver comparison, including OPAL | #1 and the Adaptive Protocol Design section | Exp 7 |
-| Exp 11 | Multicast and global-measurement benchmark, stars only | Comparison with entanglement | Scope confirmed by the owner |
-| Exp 12-15 | Optional extensions | "Should have" list | |
+| C1 | Fix the `prune` threshold, rerun the scaling grid | Checklist #8 | Done: `tol = 1e-5`; rounding efficiency >= 0.9999 on all 2100 cells |
+| C2 | Record column generation rounds | Global optimality | Done: `rounds`, `hit_cap` in `scaling.csv`; max 13 rounds, no cap hit |
+| Exp 6 | Bit flip with Euler routing | #3, what the shield buys | Done: `scaling_bitflip_euler.csv`, `exp6_shield_gain` |
+| Exp 5 | Gain over naive designs versus N | #2 | Done, with the low-noise arm: `exp5_gain.csv`, `exp5_gain*` figures |
+| Exp 9 | Constants and noise-strength sweep | #4 | Done: `exp9_constants.csv`, `exp9_noise.csv` (the noise table reuses Exp 5's designs) |
+| Exp 10 | Shot-budget sweep | #5 | Done: `exp10_budget.csv` |
+| Exp 7 / 7b | Robustness to the design point; two-stage protocol | #1 | Done: `exp7_robustness.csv`, `exp7b_two_stage.csv` (shield at the full grid, Euler N <= 17 at 5 draws x 10 reps) |
+| Exp 11 | Multicast and global-measurement benchmark, stars only | Comparison with entanglement | Analytic half (9a) done: `exp11_multicast.csv`; circuits and MLE (9b) are Track B |
+| Exp 8 | Adaptive solver comparison, including OPAL | #1 and the Adaptive Protocol Design section | Track B, not started |
+| Exp 12-15 | Optional extensions | "Should have" list | Not started (14 has its analytic part in `QNT_paper/verification/cost_aware_constants.py`) |
 
-None of these has been run. Do the tasks in this order, one at a time, and report results
-after each one. Exp 8 is the largest. If you are short on time, finish C1, C2, Exp 6 and
-Exp 5 first, since those change the paper's main claims most for the least work.
+Run `julia --project=experiments experiments/paper_numbers.jl` after any rerun: it rewrites
+`results/paper/` (the numbers and table bodies the paper inputs) and lists every number that
+differs from `results/v0.4/`. Parallel runs: each `run_exp5/6/7/10.jl` takes a per-line command-line
+form and a `--merge` option (the design time limit is process CPU time, so run one single-thread
+process per line, and re-solve any timeout alone before reporting it as real).
 
 ## Rules
 

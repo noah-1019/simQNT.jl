@@ -181,7 +181,7 @@ Reproduce the CSVs themselves (hours; resumable if killed and restarted) with
 under five minutes into `experiments/results/quick/` with
 `julia --project=experiments experiments/run_all.jl --quick`.
 
-Numbers below are from the v0.4 run; `../QNT_paper/preliminaryresults.tex` has the full
+Numbers below are from the v0.4 run (the v0.5 experiments are summarized in "Changes in v0.5"); `../QNT_paper/preliminaryresults.tex` has the full
 write-up and `../QNT_paper/update.tex` the changes since v0.3 and their validation.
 
 **Exp 0 — does the relaxed CRB predict the empirical MSE?** A family of 43 designs
@@ -254,6 +254,44 @@ with `julia --project=experiments --threads=auto experiments/validate_v04.jl`.
   draws are kept as `random_*_iid`); Pauli-frame simulation; Slurm array scripts in
   `hpc/` (one single-threaded task per topology line).
 
+## Changes in v0.5
+
+The static half of the plan in `ai_use/artifacts/PLAN_v0.5.md` (Track A). Every number below is
+written into `experiments/results/paper/numbers.tex` by `experiments/paper_numbers.jl`, and every
+validation (expected value, measured value, tolerance) is in `experiments/results/validation_v05/`;
+`julia --project=experiments --threads=4 experiments/validate_v05.jl` reproduces them.
+
+- **Pruning.** `prune` and `reduce_support` now default to `tol = 1e-5` (was `1e-4`). The weights
+  dropped at `1e-4` carried the routes that measure the best-informed channels on long depolarizing
+  paths, and the M-shot bound was up to 39x the relaxed one (N = 31, draw 2). Rounding efficiency is
+  now at least 0.9999 on all 2100 cells of the scaling grid; the design values are unchanged.
+- **`column_generation` returns `(design, rounds, converged)`** (`d, rounds = ...` still works), and
+  `simQNT.protocol_cost(net, X, counts)` gives the channel uses and walk length of a protocol.
+  `scaling.csv` records `rounds`, `hit_cap`, `sensing_per_shot`, `hops_per_shot` and `max_hops`.
+- **`design_value`, `design_efficiency`, `regret`** (`src/solvers/metrics.jl`) score any design at the
+  true `theta` (never at the `theta` it was designed for). A design with zero information at the truth
+  has efficiency 0, not an error.
+- **New experiments** (`run_exp*.jl` / `plot_exp*.jl`; per-line CLI and `--merge` for parallel runs):
+  - *Exp 6*: bit flip under Euler routing. Corollary 2 holds on all 447 solved cells; the penalty of
+    losing the shield at the largest N is 1.1x (star) to 3.9x (tree) and about 1e10 on the 31-channel path.
+  - *Exp 5*: gain over naive designs on three noise ranges. Under the shield the single-pass design
+    costs 1.3x, 9.4x and 92x more as theta falls from 0.175 to 0.0175 to 0.00175: the `0.162/theta` law.
+  - *Exp 7 / 7b*: robustness to the design point (Proposition 6 holds on all 1100 shielded rows) and a
+    two-stage plug-in protocol that needs no prior. With the out-and-back first stage it is far from the
+    oracle; probing each channel in isolation (`first_stage = :isolated`, shield only) brings it within
+    1.02-1.3x of the oracle's MSE for first-stage fractions of 0.1 and 0.2.
+  - *Exp 9 / 10*: the constants `Q* = 0.451`, `P0* = 0.7254` (20 simulated points, max |z| = 1.75) and
+    MSE/CRB versus the shot budget (within 1-3% of 1 on the 64-channel cells; the 23-channel path is
+    not yet asymptotic at `M = 5.12e6`).
+  - *Exp 11 (analytic)*: unicast against multicast on stars, from the published outcome distributions
+    (`experiments/multicast_star.jl`); unicast wins per qubit, loses per channel use, and crosses over
+    per state at N about 9 for theta in [0.005, 0.03].
+- **Theory checks** (`../QNT_paper/verification/`): `|0>` is the best single-qubit input for both noise
+  models, but a Bell-pair ancilla beats it by `3(1+Q)/(1+3Q)` under depolarizing noise; the
+  certificate has a finite radius that makes enumeration a complete proof; cost-aware optimal constants.
+- **Not in v0.5** (Track B): the adaptive solvers of `src/solvers/` other than the metrics, Exp 8, and the
+  circuit simulation of the multicast protocols.
+
 ## Scope / non-goals
 
 `simQNT` deliberately excludes, in this version:
@@ -286,15 +324,19 @@ src/
 │   ├── certificate.jl    Certificate, sensitivity, certify (Kiefer–Wolfowitz)
 │   ├── support.jl        prune, reduce_support, efficient_apportionment, protocol_matrix
 │   └── closedform.jl     closed_form_design (unconstrained/shield-achievable optimum)
+├── solvers/
+│   ├── solvers.jl       includes the files below
+│   └── metrics.jl        design_value, design_efficiency, regret (at the true theta)
 ├── estimate.jl          estimate (MLE in θ-coordinates), loglikelihood, loglikelihood_grad!
 └── show.jl              Base.show for Walk, Design, Certificate, Experiment
 ext/
 └── simQNTMakieExt.jl    visualize/visualize! — network, probe, protocol, design views; :tree layout
 test/                    unit + statistical tests (Test, fixed Xoshiro seeds), fixtures/ (Python reference CSVs)
 benchmark/               BenchmarkTools suite (see Performance above)
-experiments/             performance_table.jl, shield_vs_euler.jl, and the Exp 0-4 scaling
-                         suite (common.jl, run_*.jl/plot_*.jl, run_all.jl/plot_all.jl) --
-                         see "Experiments" above and OUTLINE_v3.md (own Project.toml)
+experiments/             performance_table.jl, shield_vs_euler.jl, the Exp 0-4 scaling suite and (v0.5) Exps
+                         5-7b, 9-11, naive_designs.jl, two_stage.jl, multicast_star.jl, paper_numbers.jl
+                         (common.jl, run_*.jl/plot_*.jl, run_all.jl/plot_all.jl) -- see "Experiments"
+                         above, experiments/README.md and OUTLINE_v3.md (own Project.toml)
 ```
 
 ## Relationship to `../SDP_solver`

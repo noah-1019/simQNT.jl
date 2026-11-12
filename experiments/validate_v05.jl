@@ -223,6 +223,9 @@ end
 # f = 0.02 and f = 0.2; plus the ratios of nominal and uninformed (both first stages).
 function e7b_summary(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv"), nsigma = 2.0)
     d = CSV.read(path, DataFrame)
+    n_failed = hasproperty(d, :status) ? count(coalesce.(d.status, "ok") .== "failed") : 0        # plug-in designs that could not be solved
+    n_failed > 0 && println("e7b_summary: ", n_failed, " failed two-stage runs (no estimate) are excluded")
+    d = d[isfinite.(d.mse_total), :]
     out = NamedTuple[]
     for g in groupby(d, [:family, :N, :noise, :routing, :T])
         stat(sub) = (m = mean(sub.mse_total), se = std(sub.mse_total) / sqrt(nrow(sub)), n = nrow(sub))
@@ -304,6 +307,23 @@ function e11_check()
     return DataFrame(rows)
 end
 
+# A7: experiments/paper_numbers.jl, run on the v0.4 CSVs, must reproduce five numbers that are already in the paper
+# (version2/results/): the budget prefactor 1074 (eq:mreq), the star's A-value slope 2.00 and budget slope 1.00, the tree's
+# routing factor 2.08 and the bit-flip MSE/CRB range 0.92 to 1.09. The comparison is on the paper's printed digits.
+function a7_check()
+    include(joinpath(@__DIR__, "paper_numbers.jl"))
+    nums = Dict(Base.invokelatest(scaling_numbers, joinpath(V04, "scaling.csv")))
+    rows = [check_row("A7", "budget prefactor N (mean q l)^2 / (c H eps^2) per channel (paper: 1074)", 1074.0, nums["budgetPrefactorFormula"], 0.5),
+            check_row("A7", "star, bit flip, A-value log-log slope (paper: 2.00)", 2.00, nums["slopeABitflipStar"], 0.005),
+            check_row("A7", "star, bit flip, budget log-log slope (paper: 1.00)", 1.00, nums["budgetSlopeBitflipStar"], 0.005),
+            check_row("A7", "tree N = 64 routing factor (paper prints 2.08)", 2.08, nums["routingFactorTree"], 0.005),
+            # the exact value is 2.0749: the verification script printed 2.075 (3 decimals) and the paper rounded that again
+            check_row("A7", "tree N = 64 routing factor rounded to 2 decimals (the paper's 2.08 is a double rounding of 2.0749)", 2.07, round(nums["routingFactorTree"], digits = 2), 1e-12),
+            check_row("A7", "bit flip MSE/CRB, smallest ratio over all A and D cells (paper: 0.92)", 0.92, nums["mseOverCrbBitflipMin"], 0.005),
+            check_row("A7", "bit flip MSE/CRB, largest ratio over all A and D cells (paper: 1.09)", 1.09, nums["mseOverCrbBitflipMax"], 0.005)]
+    return DataFrame(rows)
+end
+
 # One-sided variant of `check_row`: passes when `measured >= bound - slack` (e.g. a bound margin that must be >= 1).
 check_lower(id, quantity, bound, measured, slack) =
     (id = id, quantity = quantity, expected = bound, measured = measured, tolerance = slack, relative = false,
@@ -318,6 +338,7 @@ function validate_all(; dir = VDIR)
     w("E5a_vs_exp0.csv", e5_vs_exp0())
     w("E5b_common_theta.csv", e5_common_theta())
     w("E11_check.csv", e11_check())
+    w("A7_check.csv", Base.invokelatest(a7_check))
     isfile(joinpath(@__DIR__, "results", "exp9_constants.csv")) && isfile(joinpath(@__DIR__, "results", "exp9_noise.csv")) && w("E9_check.csv", e9_check())
     isfile(joinpath(@__DIR__, "results", "exp10_budget.csv")) && w("E10_summary.csv", e10_summary())
     isfile(joinpath(@__DIR__, "results", "exp7_robustness.csv")) && (w("E7_check.csv", e7_check()); w("E7_summary.csv", e7_summary()))
