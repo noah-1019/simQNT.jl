@@ -1,0 +1,12 @@
+id,quantity,expected,measured,tolerance,relative,error,pass
+E9a,simulated P0 vs (1 + q^n)/2: max |z| over 20 points (< 4.5),0.0,1.754943957888581,4.5,false,1.754943957888581,true
+E9a',points outside their 95% Wilson interval (expect ~5% by chance),0.0,0.0,2.0,false,0.0,true
+E9b,"BitFlip theta=0.05: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,0.010148221008653424,0.011,false,0.010148221008653424,true
+E9b,"BitFlip theta=0.01: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,0.0020163392724438234,0.011,false,0.0020163392724438234,true
+E9b,"BitFlip theta=0.001: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,3.3958743208550857e-6,0.011,false,3.3958743208550857e-6,true
+E9b,"Depolarizing theta=0.05: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,0.006902008786033864,0.011,false,0.006902008786033864,true
+E9b,"Depolarizing theta=0.01: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,0.0010966470733725364,0.011,false,0.0010966470733725364,true
+E9b,"Depolarizing theta=0.001: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)",0.0,6.333920313106312e-5,0.011,false,6.333920313106312e-5,true
+E9c,bit flip star N=64 M_req/N at eps = 0.01 vs R16,1088.0,1088.3582296585544,0.001,true,0.00032925520087717327,true
+E9c,bit flip tree N=64 M_req/N at eps = 0.01 vs R16,1078.0,1078.2901703039317,0.001,true,0.00026917467897193446,true
+E9c,"formula N (mean q l)^2 / (c H eps^2) at U(0.05, 0.3), per N (paper: 1074)",1074.0,1064.3784292685436,0.05,true,0.008958631965974264,true

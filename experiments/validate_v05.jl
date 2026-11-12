@@ -246,6 +246,43 @@ function e7b_summary(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv
     return DataFrame(out)
 end
 
+# Exp 9 / Exp 10 (Phase 4).
+#  (a) every simulated P0 agrees with (1 + q^n)/2: |z| < 4.5 (repo convention) and the share inside the 95% Wilson interval;
+#  (b) the distance of the prediction from 0.7254 at theta = 0.05, 0.01, 0.001 (it must shrink);
+#  (c) the budget: bit-flip M_req / N of the Exp 9 star/tree cells at theta ~ U(0.05, 0.3), against R16 of the plan
+#      (star 64: 1088, tree 64: 1078, rel 1e-3) and the formula's 1074.
+function e9_check(; constants = joinpath(@__DIR__, "results", "exp9_constants.csv"), noise = joinpath(@__DIR__, "results", "exp9_noise.csv"))
+    c = CSV.read(constants, DataFrame)
+    rows = [check_row("E9a", "simulated P0 vs (1 + q^n)/2: max |z| over $(nrow(c)) points (< 4.5)", 0.0, maximum(abs.(c.z)), 4.5),
+            check_row("E9a'", "points outside their 95% Wilson interval (expect ~5% by chance)", 0.0, Float64(count(.!c.in_ci)), 0.1 * nrow(c))]
+    for nz in ("BitFlip", "Depolarizing"), θ in (0.05, 0.01, 0.001)
+        r = c[(c.noise .== nz) .& (c.theta .== θ), :]
+        push!(rows, check_row("E9b", "$nz theta=$θ: |(1 + q^n)/2 - 0.7254| (informational, must be < 0.011)", 0.0, abs(r.dist_pred[1]), 0.011))
+    end
+    nz = CSV.read(noise, DataFrame)
+    std = nz[(nz.noise .== "BitFlip") .& (nz.theta_range .== "0.05-0.3"), :]
+    for (fam, N, want) in (("star", 64, 1088.0), ("tree", 64, 1078.0))
+        r = std[(std.family .== fam) .& (std.N .== N), :]
+        isempty(r) || push!(rows, check_row("E9c", "bit flip $fam N=$N M_req/N at eps = 0.01 vs R16", want, r.M_req_abs_per_N[1], 1e-3; relative = true))
+    end
+    push!(rows, check_row("E9c", "formula N (mean q l)^2 / (c H eps^2) at U(0.05, 0.3), per N (paper: 1074)", 1074.0,
+                          mean(std.M_pred_abs ./ std.N), 0.05; relative = true))
+    return DataFrame(rows)
+end
+
+# Exp 10: per cell and budget, the mean MSE / CRB over the draws (and std), the boundary fraction, and for each cell the
+# smallest M at which the largest per-channel CRB standard deviation is below the width 0.25 of the theta range, with the
+# boundary fraction there.
+function e10_summary(; path = joinpath(@__DIR__, "results", "exp10_budget.csv"))
+    d = CSV.read(path, DataFrame)
+    d = d[(d.status .∈ Ref(("optimal", "optimal_inaccurate"))) .& isfinite.(d.mse_over_crb), :]
+    s = combine(groupby(d, [:family, :N, :M]), :mse_over_crb => mean => :ratio_mean, :mse_over_crb => median => :ratio_median,
+                :mse_over_crb => minimum => :ratio_min, :mse_over_crb => maximum => :ratio_max, :boundary_frac => mean => :boundary_mean,
+                :chan_sd_max => median => :chan_sd_max_median, nrow => :n_draws)
+    s.sd_below_range = s.chan_sd_max_median .< 0.25
+    return s
+end
+
 # One-sided variant of `check_row`: passes when `measured >= bound - slack` (e.g. a bound margin that must be >= 1).
 check_lower(id, quantity, bound, measured, slack) =
     (id = id, quantity = quantity, expected = bound, measured = measured, tolerance = slack, relative = false,
@@ -259,6 +296,8 @@ function validate_all(; dir = VDIR)
     w("C1_slopes.csv", c1_slopes())
     w("E5a_vs_exp0.csv", e5_vs_exp0())
     w("E5b_common_theta.csv", e5_common_theta())
+    isfile(joinpath(@__DIR__, "results", "exp9_constants.csv")) && isfile(joinpath(@__DIR__, "results", "exp9_noise.csv")) && w("E9_check.csv", e9_check())
+    isfile(joinpath(@__DIR__, "results", "exp10_budget.csv")) && w("E10_summary.csv", e10_summary())
     isfile(joinpath(@__DIR__, "results", "exp7_robustness.csv")) && (w("E7_check.csv", e7_check()); w("E7_summary.csv", e7_summary()))
     isfile(joinpath(@__DIR__, "results", "exp7b_two_stage.csv")) && (w("E7b_check.csv", e7b_check()); w("E7b_summary.csv", e7b_summary()))
     isfile(joinpath(@__DIR__, "results", "exp5_gain.csv")) && w("E5c_ratio_check.csv", e5_rows())

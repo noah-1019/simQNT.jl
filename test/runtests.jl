@@ -25,6 +25,7 @@ include("oracle.jl")
     @testset "solver metrics"  begin include("test_solvers_metrics.jl") end
     @testset "robustness"      begin include("test_robustness.jl")      end
     @testset "two stage"       begin include("test_two_stage.jl")       end
+    @testset "constants"       begin include("test_constants.jl")       end
     @testset "oed experiment"  begin include("test_oed_experiment.jl")  end
     @testset "estimate"        begin include("test_estimate.jl")        end
     @testset "visualize"       begin include("test_visualize.jl")       end
