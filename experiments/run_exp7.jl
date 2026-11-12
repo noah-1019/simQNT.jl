@@ -147,20 +147,22 @@ const TS_FRACTIONS = (0.02, 0.05, 0.1, 0.2)
 
 _boundary(θhat, tmax) = mean((θhat .<= 1e-9) .| (θhat .>= tmax - 1e-9))
 
-function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, reference, warm; Ts, fs)
+function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, reference, warm; Ts, fs, first_stage::Symbol = :out_and_back)
     tmax = simQNT.θmax(noise)
     base = (family = String(family), N = N, noise = String(_noise_tag(noise)), routing = String(nameof(typeof(net.routing))), r = r, rep = rep)
     shield = net.routing isa HadamardShield
+    iso = first_stage == :isolated
+    sfx = iso ? "_isolated" : ""                                     # protocol names of the shield-aware variant
     key(T, f, tag) = Xoshiro(hash((family, N, r, noise, rep, T, f, tag)) % UInt32)
     sq(θh) = sum(abs2, θh .- θ)
     rows = NamedTuple[]
     nan_extra = (eta_design = NaN, clip_events = 0, design_seconds = 0.0, bound = NaN, bound_margin = NaN, bound_pass = missing)
     for T in Ts
         # uninformed: all T on the seed; the same rng as the f = 1 two-stage run
-        u = uninformed_run(net, T; rng = key(T, 1.0, :stage1))
-        push!(rows, merge(base, (T = T, f = 0.0, protocol = "uninformed", eta = efficiency_at_truth(net, u.X, u.shots; reference),
+        u = uninformed_run(net, T; rng = key(T, 1.0, :stage1), first_stage)
+        push!(rows, merge(base, (T = T, f = 0.0, protocol = "uninformed" * sfx, eta = efficiency_at_truth(net, u.X, u.shots; reference),
                                  mse_total = sq(u.θhat), boundary_frac = _boundary(u.θhat, tmax), n_probes_used = count(>(0), u.shots)), nan_extra))
-        for (name, d) in (("oracle", oracle), ("nominal", nominal))
+        for (name, d) in (iso ? () : (("oracle", oracle), ("nominal", nominal)))      # baselines live in the plan's rows
             X, c = protocol_matrix(d, T)
             res = simulate(net, X, c; rng = key(T, 0.0, Symbol(name)), backend = PauliFrameBackend())
             θh = estimate(net, X, res.shots, res.zeros)
@@ -168,12 +170,12 @@ function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, referenc
                                      boundary_frac = _boundary(θh, tmax), n_probes_used = size(X, 1)), nan_extra))
         end
         for f in fs
-            t = @elapsed s = two_stage_run(net, T, f; rng1 = key(T, f, :stage1), rng2 = key(T, f, :stage2), warm)
+            t = @elapsed s = two_stage_run(net, T, f; rng1 = key(T, f, :stage1), rng2 = key(T, f, :stage2), warm, first_stage)
             eta = efficiency_at_truth(net, s.X, s.shots; reference)
             eta_d = efficiency_at_truth(net, s.X2, s.counts2; reference)
             b = shield ? prop6_bound(θ, s.θdesign) : (rho = NaN, kappa = NaN, bound = NaN)
             margin = shield ? b.bound / (1 - s.T1 / T) * eta : NaN
-            push!(rows, merge(base, (T = T, f = f, protocol = "two_stage", eta = eta, mse_total = sq(s.θhat),
+            push!(rows, merge(base, (T = T, f = f, protocol = "two_stage" * sfx, eta = eta, mse_total = sq(s.θhat),
                                      boundary_frac = _boundary(s.θhat, tmax), n_probes_used = count(>(0), s.shots),
                                      eta_design = eta_d, clip_events = s.clip_events, design_seconds = t, bound = b.bound,
                                      bound_margin = margin, bound_pass = shield ? margin >= 1 - 1e-3 : missing)))
@@ -183,7 +185,8 @@ function _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, referenc
 end
 
 function run_exp7b(; cells = EXP7_CELLS, noises = (BitFlip(), Depolarizing()), R_θ::Integer = 10, reps::Integer = 30,
-                     Ts = TS_BUDGETS, fs = TS_FRACTIONS, path::AbstractString = EXP7B_PATH, verbose::Bool = true)
+                     Ts = TS_BUDGETS, fs = TS_FRACTIONS, path::AbstractString = EXP7B_PATH, verbose::Bool = true,
+                     first_stage::Symbol = :out_and_back)
     LinearAlgebra.BLAS.set_num_threads(1)
     withcsv(path; key = (:family, :N, :noise, :r, :rep, :T, :f, :protocol)) do push_row!, done
         for (family, N) in cells, noise in noises, r in 1:R_θ
@@ -195,8 +198,8 @@ function run_exp7b(; cells = EXP7_CELLS, noises = (BitFlip(), Depolarizing()), R
             reference = design_value(oracle.X[oracle.support, :], oracle.p[oracle.support], shrink.(Ref(noise), θ))
             warm = oracle.X[oracle.support, :]
             for rep in 1:reps
-                done((String(family), N, noise_tag, r, rep, last(Ts), last(fs), "two_stage")) && continue
-                rows = _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, reference, warm; Ts, fs)
+                done((String(family), N, noise_tag, r, rep, last(Ts), last(fs), first_stage == :isolated ? "two_stage_isolated" : "two_stage")) && continue
+                rows = _exp7b_rep(family, N, noise, r, rep, net, θ, oracle, nominal, reference, warm; Ts, fs, first_stage)
                 foreach(push_row!, rows)
             end
             verbose && println(family, " N=", N, " ", noise_tag, " r=", r, " done (", reps, " reps)")
@@ -235,10 +238,12 @@ if abspath(PROGRAM_FILE) == (@__FILE__) && length(ARGS) >= 2 && ARGS[1] == "exp7
         fam, N, noise_tag = Symbol(ARGS[2]), parse(Int, ARGS[3]), ARGS[4]
         r_max = length(ARGS) >= 5 ? parse(Int, ARGS[5]) : 10
         rep_max = length(ARGS) >= 6 ? parse(Int, ARGS[6]) : 30
+        first_stage = length(ARGS) >= 7 && ARGS[7] == "isolated" ? :isolated : :out_and_back
+        tag = first_stage == :isolated ? "exp7b_isolated" : "exp7b"
         noise = noise_tag == "BitFlip" ? BitFlip() : noise_tag == "Depolarizing" ? Depolarizing() : error("noise must be BitFlip or Depolarizing")
         mkpath(joinpath(@__DIR__, "results", "hpc"))
         run_exp7b(; cells = ((fam, N),), noises = (noise,), R_θ = r_max, reps = rep_max,
-                    path = joinpath(@__DIR__, "results", "hpc", "exp7b_$(fam)_$(N)_$(noise_tag).csv"))
+                    first_stage, path = joinpath(@__DIR__, "results", "hpc", "$(tag)_$(fam)_$(N)_$(noise_tag).csv"))
     end
 elseif abspath(PROGRAM_FILE) == (@__FILE__) && !isempty(ARGS) && ARGS[1] != "exp7b"
     if ARGS[1] == "--merge"

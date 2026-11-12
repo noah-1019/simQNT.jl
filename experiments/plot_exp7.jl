@@ -3,7 +3,7 @@
 #                        the independent error sigma (6th panel); small N solid, large N dashed; dotted = 1 / Proposition 6's
 #                        bound, the efficiency the proposition guarantees (bit flip, shield)
 #   exp7b_two_stage.pdf  MSE of the two-stage protocol relative to the oracle versus the first-stage fraction f; the point at
-#                        f = 1 is the uninformed protocol; one row per noise model
+#                        f = 1 is the uninformed protocol; one row per noise model; aqua = the shield-aware first stage
 
 using Statistics
 using CSV
@@ -82,6 +82,17 @@ function plot_exp7b(df::DataFrame; T = 20_000, save_path::Union{Nothing,Abstract
             ls = j == 1 ? :solid : :dash
             lines!(ax, xs, ys; color, linestyle = ls); scatter!(ax, xs, ys; color, marker, markersize = 3.5)
             errorbars!(ax, xs, ys, es; color)
+            # the shield-aware first stage (bit flip only): same axes, aqua
+            iso = cn[cn.protocol .== "two_stage_isolated", :]
+            if !isempty(iso)
+                fi = sort(unique(iso.f)); xi, yi, ei = Float64[], Float64[], Float64[]
+                for f in fi
+                    r2, e2 = ratio(_mse_stats(iso[iso.f .== f, :])); push!(xi, f); push!(yi, r2); push!(ei, e2)
+                end
+                lines!(ax, xi, yi; color = COLOR_AQUA, linestyle = ls); scatter!(ax, xi, yi; color = COLOR_AQUA, marker = :utriangle, markersize = 3.5)
+                errorbars!(ax, xi, yi, ei; color = COLOR_AQUA)
+                append!(plotted, yi)
+            end
             nom, _ = ratio(_mse_stats(cn[cn.protocol .== "nominal", :]))
             hlines!(ax, [nom]; color = COLOR_REF, linestyle = :dot, linewidth = 0.8)
             append!(plotted, ys, [nom])
@@ -89,8 +100,9 @@ function plot_exp7b(df::DataFrame; T = 20_000, save_path::Union{Nothing,Abstract
         hlines!(ax, [1.0]; color = COLOR_REF, linestyle = :dash, linewidth = 0.8)
         ax.yticks = log_ticks(plotted)
     end
-    Legend(fig[3, 1:5], [noise_legend_entry(c, m) for (_, _, c, m) in NOISE_STYLE] ∪ [LineElement(color = COLOR_REF, linestyle = :dash), LineElement(color = COLOR_REF, linestyle = :dot)],
-           Any["Bit flip", "Depolarizing", "Oracle (= 1)", "Nominal design (θ = 0.175)"]; orientation = :horizontal, tellheight = true, tellwidth = false)
+    Legend(fig[3, 1:5], [noise_legend_entry(c, m) for (_, _, c, m) in NOISE_STYLE] ∪ [[LineElement(color = COLOR_AQUA), MarkerElement(color = COLOR_AQUA, marker = :utriangle, markersize = 3.5)],
+                                                                                            LineElement(color = COLOR_REF, linestyle = :dash), LineElement(color = COLOR_REF, linestyle = :dot)],
+           Any["Bit flip, out-and-back first stage", "Depolarizing", "Bit flip, isolated first stage", "Oracle (= 1)", "Nominal design (θ = 0.175)"]; orientation = :horizontal, nbanks = 2, tellheight = true, tellwidth = false)
     save_paper_figure(fig, save_path)
     return fig
 end

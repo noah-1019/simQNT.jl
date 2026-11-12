@@ -57,3 +57,40 @@ end
     @test all(0 .<= clips .<= 8)
     @test sum(clips) > 0
 end
+
+# --- the shield-aware first stage: every channel probed in isolation, n_i = 2, uniform ------------------------
+# Under the shield a single-channel probe pays only for that channel (the transit is noise free), so unlike the
+# out-and-back seed it identifies far channels on paths and trees. It does not exist under Euler routing.
+@testset "isolated first stage (shield only)" begin
+    net = _star8(BitFlip(), HadamardShield())
+    X, c = seed_protocol(net, 8000; kind = :isolated)
+    @test X == 2 .* Matrix{Int}(LinearAlgebra.I, 8, 8)
+    @test c == fill(1000, 8)                                         # 8000 shots uniform over 8 channels
+    @test all(feasible(net, X[k, :]) for k in 1:8)
+    @test_throws ArgumentError seed_protocol(_star8(Depolarizing(), EulerTrail()), 8000; kind = :isolated)
+
+    # f = 1 reproduces the isolated uninformed run on the same seed
+    u = uninformed_run(net, 5000; rng = Xoshiro(3), first_stage = :isolated)
+    s = two_stage_run(net, 5000, 1.0; rng1 = Xoshiro(3), rng2 = Xoshiro(4), first_stage = :isolated)
+    @test s.X == u.X && s.shots == u.shots && s.θhat == u.θhat
+
+    # information still adds: eta >= (1 - f) eta_design on every run (exact up to floating point)
+    ref = design_value_at_truth(net)
+    for rep in 1:8, f in (0.02, 0.05, 0.1, 0.2), T in (5000, 20000)
+        r = two_stage_run(net, T, f; rng1 = Xoshiro(hash((rep, f, T, 1))), rng2 = Xoshiro(hash((rep, f, T, 2))), first_stage = :isolated)
+        eta = efficiency_at_truth(net, r.X, r.shots; reference = ref)
+        eta_design = efficiency_at_truth(net, r.X2, r.counts2; reference = ref)
+        @test eta >= (r.T - r.T1) / r.T * eta_design * (1 - 1e-12)
+    end
+
+    # on a path the isolated first stage identifies the far channels: a path(16) bit flip with the plan's 1.5% first
+    # stage (T = 20000, f = 0.02, so 400 shots over 15 channels) gives a far better pooled design than the seed
+    edges, terminals = path(16)
+    θ = collect(range(0.05, 0.3, length = 15))
+    pnet = Network(edges, terminals, θ)
+    pref = design_value_at_truth(pnet)
+    eta(first_stage) = median([efficiency_at_truth(pnet, r.X, r.shots; reference = pref) for rep in 1:20 for r in
+        (two_stage_run(pnet, 20_000, 0.1; rng1 = Xoshiro(rep), rng2 = Xoshiro(100 + rep), first_stage = first_stage),)])
+    @test eta(:isolated) > 0.8                                       # near the oracle
+    @test eta(:out_and_back) < 0.2                                   # the finding of Exp 7b: the seed cannot
+end

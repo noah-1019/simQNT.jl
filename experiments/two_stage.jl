@@ -23,9 +23,18 @@ function design_at(net::Network, θ::AbstractVector; warm = nothing)
     return d
 end
 
-# T shots spread uniformly over the out-and-back seed (Pukelsheim-Rieder apportionment: every row gets >= 1 shot).
-function seed_protocol(net::Network, T::Integer)
-    X = out_and_back_seed(net)
+# T shots spread uniformly over a first-stage design (Pukelsheim-Rieder apportionment: every row gets >= 1 shot).
+#   kind = :out_and_back  the plan's seed: one out-and-back walk per channel, sensing on every edge it crosses
+#   kind = :isolated      shield only: every channel probed alone, n_i = 2 (the transit hops are noise free), so far
+#                         channels are as identifiable as near ones. Not defined under Euler routing.
+function seed_protocol(net::Network, T::Integer; kind::Symbol = :out_and_back)
+    kind in (:out_and_back, :isolated) || throw(ArgumentError("kind must be :out_and_back or :isolated"))
+    if kind == :isolated
+        net.routing isa HadamardShield || throw(ArgumentError("the isolated first stage needs the Hadamard shield"))
+        X = 2 .* Matrix{Int}(LinearAlgebra.I, nchannels(net), nchannels(net))
+    else
+        X = out_and_back_seed(net)
+    end
     return X, simQNT.efficient_apportionment(ones(size(X, 1)), T)
 end
 
@@ -34,8 +43,8 @@ end
 
 All `T` shots on the uniform out-and-back seed, then the MLE.
 """
-function uninformed_run(net::Network, T::Integer; rng::AbstractRNG)
-    X, counts = seed_protocol(net, T)
+function uninformed_run(net::Network, T::Integer; rng::AbstractRNG, first_stage::Symbol = :out_and_back)
+    X, counts = seed_protocol(net, T; kind = first_stage)
     res = simulate(net, X, counts; rng, backend = PauliFrameBackend())
     return (X = X, shots = res.shots, zeros = res.zeros, θhat = estimate(net, X, res.shots, res.zeros), T = T)
 end
@@ -45,15 +54,15 @@ end
 
 The protocol described in this file's header. `f = 1` has no second stage and equals `uninformed_run` with the same
 `rng1`. `θdesign` forces the second-stage design point (used by the tests); `warm` is a matrix of routes handed to column
-generation as extra pricing starts. Returns the pooled data and everything the runner records:
+generation as extra pricing starts; `first_stage` is `:out_and_back` (the plan's) or `:isolated` (shield only). Returns the pooled data and everything the runner records:
 `X, shots, zeros, θhat` (pooled), `X2, counts2` (the second-stage protocol), `design` (pruned), `clip_events`, `θfirst`
 (the first-stage estimate), `θdesign` (the clipped design point), `T, T1`.
 """
 function two_stage_run(net::Network, T::Integer, f::Real; rng1::AbstractRNG, rng2::AbstractRNG,
-                       warm = nothing, θdesign = nothing)
+                       warm = nothing, θdesign = nothing, first_stage::Symbol = :out_and_back)
     0 < f <= 1 || throw(ArgumentError("f must be in (0, 1]"))
     T1 = round(Int, f * T)
-    X1, c1 = seed_protocol(net, T1)
+    X1, c1 = seed_protocol(net, T1; kind = first_stage)
     res1 = simulate(net, X1, c1; rng = rng1, backend = PauliFrameBackend())
     N = nchannels(net)
     if T1 == T

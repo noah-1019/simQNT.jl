@@ -204,31 +204,44 @@ end
 # MSE is within 2 standard errors of the oracle's, and the MSEs of nominal and uninformed relative to the oracle.
 function e7b_check(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv"))
     d = CSV.read(path, DataFrame)
-    ts = d[d.protocol .== "two_stage", :]
-    sh = ts[ts.routing .== "HadamardShield", :]
-    rows = [check_row("E7b-a", "shield two-stage runs: bound_pass failures ($(nrow(sh)) runs; margin >= 1 - 1e-3)", 0.0, Float64(count(.!sh.bound_pass)), 0.0),
-            check_lower("E7b-b", "shield two-stage runs: min bound margin (must be >= 1; slack = rounding of the second stage)", 1.0, minimum(sh.bound_margin), 1e-3),
-            check_row("E7b-c", "all two-stage runs: violations of eta >= (1 - f) eta_design",
-                      0.0, Float64(count(ts.eta .< (1 .- ts.f) .* ts.eta_design .* (1 - 1e-12))), 0.0)]
+    rows = NamedTuple[]
+    for proto in ("two_stage", "two_stage_isolated")
+        ts = d[d.protocol .== proto, :]
+        isempty(ts) && continue
+        sh = ts[ts.routing .== "HadamardShield", :]
+        push!(rows, check_row("E7b-a/$proto", "shield runs: bound_pass failures ($(nrow(sh)) runs; margin >= 1 - 1e-3)", 0.0, Float64(count(.!sh.bound_pass)), 0.0))
+        push!(rows, check_lower("E7b-b/$proto", "shield runs: min bound margin (must be >= 1; slack = rounding of the second stage)", 1.0, minimum(sh.bound_margin), 1e-3))
+        push!(rows, check_row("E7b-c/$proto", "all runs: violations of eta >= (1 - f) eta_design",
+                              0.0, Float64(count(ts.eta .< (1 .- ts.f) .* ts.eta_design .* (1 - 1e-12))), 0.0))
+    end
     return DataFrame(rows)
 end
 
+# Per family / noise / N / T: for the plan's two-stage protocol and the shield-aware `two_stage_isolated`, the smallest
+# first-stage fraction whose MSE is within `nsigma` standard errors of the oracle's, and the MSE ratios to the oracle at
+# f = 0.02 and f = 0.2; plus the ratios of nominal and uninformed (both first stages).
 function e7b_summary(; path = joinpath(@__DIR__, "results", "exp7b_two_stage.csv"), nsigma = 2.0)
     d = CSV.read(path, DataFrame)
     out = NamedTuple[]
     for g in groupby(d, [:family, :N, :noise, :routing, :T])
         stat(sub) = (m = mean(sub.mse_total), se = std(sub.mse_total) / sqrt(nrow(sub)), n = nrow(sub))
         orc = stat(g[g.protocol .== "oracle", :])
-        fs = sort(unique(g[g.protocol .== "two_stage", :f]))
-        ratios = Dict(f => stat(g[(g.protocol .== "two_stage") .& (g.f .== f), :]) for f in fs)
         within(s) = abs(s.m - orc.m) <= nsigma * sqrt(s.se^2 + orc.se^2)
-        smallest = findfirst(f -> within(ratios[f]), fs)
-        push!(out, (family = g.family[1], N = g.N[1], noise = g.noise[1], routing = g.routing[1], T = g.T[1], n_runs = orc.n,
-                    oracle_mse = orc.m, smallest_f_within = smallest === nothing ? NaN : fs[smallest],
-                    ratio_f002 = ratios[fs[1]].m / orc.m, ratio_f020 = ratios[fs[end]].m / orc.m,
-                    ratio_nominal = stat(g[g.protocol .== "nominal", :]).m / orc.m,
-                    ratio_uninformed = stat(g[g.protocol .== "uninformed", :]).m / orc.m,
-                    clip_per_run = mean(g[g.protocol .== "two_stage", :clip_events])))
+        row = (family = g.family[1], N = g.N[1], noise = g.noise[1], routing = g.routing[1], T = g.T[1], n_runs = orc.n, oracle_mse = orc.m,
+               ratio_nominal = stat(g[g.protocol .== "nominal", :]).m / orc.m, ratio_uninformed = stat(g[g.protocol .== "uninformed", :]).m / orc.m)
+        for (proto, tag) in (("two_stage", "plan"), ("two_stage_isolated", "isolated"))
+            sub = g[g.protocol .== proto, :]
+            fs = sort(unique(sub.f))
+            if isempty(fs)
+                row = merge(row, NamedTuple{(Symbol("smallest_f_within_", tag), Symbol("ratio_f002_", tag), Symbol("ratio_f020_", tag), Symbol("clip_per_run_", tag))}((NaN, NaN, NaN, NaN)))
+                continue
+            end
+            ratios = Dict(f => stat(sub[sub.f .== f, :]) for f in fs)
+            k = findfirst(f -> within(ratios[f]), fs)
+            row = merge(row, NamedTuple{(Symbol("smallest_f_within_", tag), Symbol("ratio_f002_", tag), Symbol("ratio_f020_", tag), Symbol("clip_per_run_", tag))}(
+                (k === nothing ? NaN : fs[k], ratios[fs[1]].m / orc.m, ratios[fs[end]].m / orc.m, mean(sub.clip_events))))
+        end
+        push!(out, row)
     end
     return DataFrame(out)
 end
