@@ -16,6 +16,7 @@ using Printf
 using CSV
 using DataFrames
 include("run_scaling.jl")     # common.jl + _scaling_cell
+include("naive_designs.jl")
 
 const VDIR = joinpath(@__DIR__, "results", "validation_v05")
 const V04 = joinpath(@__DIR__, "results", "v0.4")
@@ -111,12 +112,75 @@ function exp6_line_ends(; euler_path = joinpath(@__DIR__, "results", "scaling_bi
                    :design_cpu_seconds => maximum => :max_design_cpu_s, :rounds => maximum => :max_rounds)
 end
 
+# Exp 5 (Phase 3), three checks, each saved with expected / measured / tolerance.
+#  (a) the new constructors reproduce Exp 0's seed_uniform row: Exp 0's dumbbell(3,3), theta = range(0.05, 0.3, 7),
+#      M = 20 000; the ratio crb_a(seed_uniform) / crb_a(A-optimal) from `exp0_mse_vs_criterion.csv` (1.775 bit flip,
+#      1.284 depolarizing; the plan predicts 1.78 and 1.28) against the same ratio from `naive_designs`. Exp 0's
+#      optimum is the SDP on a candidate set and ours is the closed form / column generation, so rtol is 1e-3
+#      (both rounded protocols are at least 0.9999 efficient, so the ratios agree to ~2e-4).
+#  (b) single_pass / optimal on a common theta under the shield, star(4): expected H(2 n* l) / H(2 l) from
+#      the closed form of the derivation, n* the integer optimum of R6 (theta 0.05 -> 8, 0.01 -> 39, 0.001 -> 398);
+#      reported next to 0.162 / theta.
+#  (c) every row of exp5_gain.csv: crb_a_ratio >= 1 - 1e-3 (both protocols are rounded; rounding costs at most 1e-4).
+function e5_vs_exp0(; M = 20_000)
+    old = CSV.read(joinpath(@__DIR__, "results", "exp0_mse_vs_criterion.csv"), DataFrame)
+    edges, terminals = dumbbell(3, 3)
+    θ = collect(range(0.05, 0.3, length = 7))
+    rows = NamedTuple[]
+    for noise in (BitFlip(), Depolarizing())
+        tag = String(_noise_tag(noise))
+        net = network(edges, terminals, θ, noise)
+        opt = optimal_design(net; criterion = :A)
+        ds = Dict(naive_designs(net, opt))
+        function protocol_crb(d)
+            Xp, cp = protocol_matrix(prune(d), M)
+            return a_crb(net, Xp, cp)
+        end
+        ratio = protocol_crb(ds["seed_uniform"]) / protocol_crb(opt)
+        o = old[old.noise .== tag, :]
+        expected = o[o.design .== "seed_uniform", :crb_a][1] / o[o.design .== "A_opt", :crb_a][1]
+        push!(rows, check_row("E5a", "dumbbell(3,3) $tag crb_a seed_uniform / optimal", expected, ratio, 1e-3; relative = true))
+    end
+    return DataFrame(rows)
+end
+
+function e5_common_theta()
+    H(u) = u^2 / expm1(u)
+    rows = NamedTuple[]
+    for (θ, nstar) in ((0.05, 8), (0.01, 39), (0.001, 398)), N in (4, 16)
+        edges, terminals = star(N)
+        net = network(edges, terminals, fill(θ, N), BitFlip())
+        q = shrink.(Ref(BitFlip()), fill(θ, N))
+        opt = closed_form_design(q)
+        d = Dict(naive_designs(net, opt))
+        ℓ = -log(1 - 2θ)
+        measured = simQNT.criterion_value(:A, info_matrix(d["single_pass"])) / opt.value
+        push!(rows, check_row("E5b", "star($N) theta=$θ single_pass / optimal (n* = $nstar), vs H(2 n* l) / H(2 l)",
+                              H(2 * nstar * ℓ) / H(2ℓ), measured, 1e-9; relative = true))
+        push!(rows, (check_row("E5b", "star($N) theta=$θ single_pass / optimal vs 0.162 / theta (asymptote, informational)",
+                               0.162 / θ, measured, 0.06; relative = true)))
+    end
+    return DataFrame(rows)
+end
+
+function e5_rows(; path = joinpath(@__DIR__, "results", "exp5_gain.csv"))
+    d = CSV.read(path, DataFrame)
+    g = d[(d.design .!= "optimal") .& .!ismissing.(d.crb_a_ratio) .& isfinite.(d.crb_a_ratio), :]
+    s = combine(groupby(g, [:routing, :theta_range, :design]), :crb_a_ratio => minimum => :min_crb_a_ratio,
+                :crb_a_ratio => median => :median_crb_a_ratio, :crb_a_ratio => maximum => :max_crb_a_ratio, nrow => :n_rows)
+    s.pass = s.min_crb_a_ratio .>= 1 - 1e-3
+    return s
+end
+
 function validate_all(; dir = VDIR)
     mkpath(dir)
     LinearAlgebra.BLAS.set_num_threads(1)
     w(name, df) = (CSV.write(joinpath(dir, name), df); println("wrote ", name))
     w("C1_vs_v04.csv", c1_vs_v04())
     w("C1_slopes.csv", c1_slopes())
+    w("E5a_vs_exp0.csv", e5_vs_exp0())
+    w("E5b_common_theta.csv", e5_common_theta())
+    isfile(joinpath(@__DIR__, "results", "exp5_gain.csv")) && w("E5c_ratio_check.csv", e5_rows())
     isfile(joinpath(@__DIR__, "results", "scaling_bitflip_euler.csv")) && (w("E6_corollary.csv", exp6_corollary()); w("E6_line_ends.csv", exp6_line_ends()))
     return nothing
 end
