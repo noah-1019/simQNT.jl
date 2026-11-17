@@ -42,8 +42,18 @@ end
 # `init = :weighted` (default) is the Fisher-weighted warm start below; `init = :unweighted`
 # is the pre-v0.4 ordinary least-squares start, kept so the two can be compared
 # (experiments/validate_v04.jl). Both only choose where L-BFGS starts.
+#
+# `multistart = true` (default since v0.5.1) maximizes from BOTH starts and keeps the higher likelihood (the second start's result is
+# taken only if it is higher by more than `multistart_tol` = 1e-6 in log-likelihood, so a run on which the first start already finds
+# the maximum is unchanged). Why: with long probes (Q(n) ~ 0.45 at n ~ 100 crossings, theta ~ 1e-2 or less) a short row whose outcomes
+# are all zeros has Q̂ clamped to 1 - 1e-3 and, through the weight T Q̂²/(1 - Q̂²), outweighs a row with thousands of runs; the weighted
+# start then lands several times too low on one channel, the first L-BFGS step overshoots onto the flat region Q ≈ 0 (theta near
+# theta_max / 2), and the optimizer stops there with a vanishing gradient and a likelihood far below the truth's (the 26 outliers of
+# Exp 5; experiments/diagnose_outliers.jl). The unweighted start does not have this weakness. `multistart = false` is the single
+# start of v0.5.0 and earlier, kept to reproduce old results.
 function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVector{<:Integer},
-                   zeroshots::AbstractVector{<:Integer}; ℓmax::Real = 50.0, init::Symbol = :weighted)
+                   zeroshots::AbstractVector{<:Integer}; ℓmax::Real = 50.0, init::Symbol = :weighted,
+                   multistart::Bool = true, multistart_tol::Real = 1e-6)
     init in (:weighted, :unweighted) || throw(ArgumentError("init must be :weighted or :unweighted"))
     N = size(X, 2)
     keep = findall(>(0), shots)
@@ -56,17 +66,6 @@ function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVec
     noise = net.noise
     tmax = θmax(noise)
 
-    # Warm start: Fisher-weighted least squares in log-shrinkage space. Per row,
-    # y = -log Q̂ estimates <x, l> with delta-method variance (1 - Q²)/(T Q²) =
-    # 1/(T w(Q)/4), so rows are weighted by T Q²/(1 - Q²). Unweighted least squares
-    # (pre-v0.4) lets a long, nearly-depolarized probe -- whose Q̂ is mostly noise --
-    # pull the start as hard as a short, informative one.
-    Qhat = clamp.(2 .* zerosk ./ shotsk .- 1, 1e-3, 1 - 1e-3)
-    y = -log.(Qhat)
-    wls = init == :weighted ? sqrt.(shotsk .* Qhat .^ 2 ./ (1 .- Qhat .^ 2)) : ones(length(y))
-    ℓ0 = clamp.((wls .* Xk) \ (wls .* y), 1e-6, ℓmax)
-    θ0 = clamp.(unshrink.(Ref(noise), exp.(-ℓ0)), 1e-6, tmax - 1e-6)
-
     f(θ) = -loglikelihood(net, θ, Xk, shotsk, zerosk)
     function g!(g, θ)
         loglikelihood_grad!(g, net, θ, Xk, shotsk, zerosk)
@@ -74,9 +73,28 @@ function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVec
         return g
     end
 
-    res = Optim.optimize(f, g!, zeros(N), fill(tmax - 1e-9, N), θ0, Optim.Fminbox(Optim.LBFGS()),
-                          Optim.Options(g_tol = 1e-10, iterations = 500))
-    return Optim.minimizer(res)
+    # Warm start: Fisher-weighted least squares in log-shrinkage space. Per row,
+    # y = -log Q̂ estimates <x, l> with delta-method variance (1 - Q²)/(T Q²) =
+    # 1/(T w(Q)/4), so rows are weighted by T Q²/(1 - Q²). Unweighted least squares
+    # (pre-v0.4) lets a long, nearly-depolarized probe -- whose Q̂ is mostly noise --
+    # pull the start as hard as a short, informative one.
+    Qhat = clamp.(2 .* zerosk ./ shotsk .- 1, 1e-3, 1 - 1e-3)
+    y = -log.(Qhat)
+    function start(kind)
+        wls = kind == :weighted ? sqrt.(shotsk .* Qhat .^ 2 ./ (1 .- Qhat .^ 2)) : ones(length(y))
+        ℓ0 = clamp.((wls .* Xk) \ (wls .* y), 1e-6, ℓmax)
+        return clamp.(unshrink.(Ref(noise), exp.(-ℓ0)), 1e-6, tmax - 1e-6)
+    end
+    maximize(kind) = Optim.minimizer(Optim.optimize(f, g!, zeros(N), fill(tmax - 1e-9, N), start(kind), Optim.Fminbox(Optim.LBFGS()),
+                                                     Optim.Options(g_tol = 1e-10, iterations = 500)))
+
+    θ = maximize(init)
+    if multistart
+        other = init == :weighted ? :unweighted : :weighted
+        θ2 = maximize(other)
+        f(θ2) < f(θ) - multistart_tol && (θ = θ2)               # f = -L: strictly higher likelihood only
+    end
+    return θ
 end
 
 estimate(net::Network, ex::Experiment, result; kw...) = estimate(net, ex.X, result.shots, result.zeros; kw...)

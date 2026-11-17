@@ -62,3 +62,40 @@ let (edges, terminals) = full_tree(2, 2), θ = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3]
     @test a ≈ b atol = 1e-6
     @test_throws ArgumentError estimate(net, ex, res; init = :bogus)
 end
+
+# --- plateau failures of the weighted start (Phase 3 of the paper-1 v3 diagnosis; fix of v0.5.1) ------------------------
+# Four repetitions of long-probe designs (depolarizing, Euler routing, theta of order 1e-2 and 1e-3) on which L-BFGS from the
+# weighted least-squares start stops on a flat plateau with one channel at theta_max / 2 = 0.375 and a likelihood far below the
+# truth's. The expected likelihoods are those of the restarts of the diagnosis (test/fixtures/estimate_plateau_expected.csv, written
+# by experiments/make_estimate_fixture.jl): L_default is what the single-start estimate returned, L_best the best of 26 starts.
+@testset "multistart escapes the plateau of the weighted start" begin
+    fx = joinpath(@__DIR__, "fixtures")
+    rows(f) = [split(l, ",") for l in readlines(joinpath(fx, f))[2:end]]               # header dropped, no quoting in these files
+    pr, th, ex = rows("estimate_plateau_probes.csv"), rows("estimate_plateau_theta.csv"), rows("estimate_plateau_expected.csv")
+    @test length(ex) == 4
+    for (case, Ltrue, Ldefault, Lbest) in ex
+        Ltrue, Ldefault, Lbest = parse(Float64, Ltrue), parse(Float64, Ldefault), parse(Float64, Lbest)
+        p = filter(r -> r[1] == case, pr); θ = [parse(Float64, r[3]) for r in th if r[1] == case]
+        X = reduce(vcat, (permutedims(parse.(Int, split(r[3], ";"))) for r in p))
+        shots = [parse(Int, r[4]) for r in p]; zs = [parse(Int, r[5]) for r in p]
+        net = Network(star(length(θ))..., θ; noise = Depolarizing(), routing = EulerTrail())
+        L(t) = simQNT.loglikelihood(net, t, X, shots, zs)
+        @test L(θ) ≈ Ltrue rtol = 1e-9
+        old = estimate(net, X, shots, zs; multistart = false)               # the single weighted start: the plateau
+        @test L(old) ≈ Ldefault rtol = 1e-9
+        @test maximum(old) > 0.37 && L(old) < Ltrue - 10
+        new = estimate(net, X, shots, zs)                                   # default: multistart
+        @test L(new) >= Lbest - 1e-6
+        @test L(new) >= Ltrue - 0.2                                              # not below the truth's likelihood (L_best - L_true >= 0.07 here)
+        @test sum(abs2, new .- θ) < 1e-3
+        @test estimate(net, X, shots, zs; init = :unweighted, multistart = false) ≈ new atol = 1e-6   # the other start alone also works here
+    end
+end
+
+@testset "multistart changes nothing when the weighted start already finds the maximum" begin
+    (edges, terminals) = full_tree(2, 2); θ = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3]
+    net = Network(edges, terminals, θ; routing = EulerTrail())
+    ex = design_experiment(net, 20_000)
+    res = simulate(net, ex; rng = Xoshiro(21))
+    @test estimate(net, ex, res) == estimate(net, ex, res; multistart = false)
+end
