@@ -1,5 +1,5 @@
-# Exp 10 figure from exp10_budget.csv: MSE / CRB versus the shot budget M (left) and the fraction of estimates on the
-# parameter box (right), one line per cell, mean over the draws with a +-1 std band. Never solves or simulates anything.
+# Exp 10 figure from exp10_budget.csv: MSE / CRB versus the number of runs M (left) and the fraction of estimates on the
+# edge of the parameter range (right), one line per network, mean over the draws with a +-1 std band. Never solves or simulates anything.
 
 using Statistics
 using CSV
@@ -17,7 +17,7 @@ function plot_exp10(df::DataFrame; save_path::Union{Nothing,AbstractString} = no
     d = df[(df.status .∈ Ref(("optimal", "optimal_inaccurate", "closed_form"))) .& isfinite.(df.mse_over_crb), :]
     fig = Figure(size = (PAPER_WIDTH, 250))
     ax1 = Axis(fig[1, 1]; xlabel = L"M", ylabel = "MSE / CRB", xscale = log10, yscale = log10, title = "Empirical error over the bound")
-    ax2 = Axis(fig[1, 2]; xlabel = L"M", ylabel = "Fraction of estimates on the box", xscale = log10, title = "Estimates stuck on the parameter box")
+    ax2 = Axis(fig[1, 2]; xlabel = L"M", ylabel = "Fraction of estimates on the edge", xscale = log10, title = "Estimates on the edge of the range")
     hlines!(ax1, [1.0]; color = COLOR_REF, linestyle = :dash, linewidth = 0.8)
     plotted = [1.0]
     entries, labels = Any[], Any[]

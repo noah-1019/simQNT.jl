@@ -307,7 +307,7 @@ function _plot_exp4_check(checkdf::DataFrame)
         dfam = checkdf[(checkdf.family .== family) .& (checkdf.N .== N), :]
         Ms = sort(unique(dfam.M))
         name = get(_CHECK_NAMES, family, family)
-        ax = Axis(fig[1, i]; xscale = log10, yscale = log10, xlabel = L"Shots $M$", ylabel = "Mean per-channel MSE",
+        ax = Axis(fig[1, i]; xscale = log10, yscale = log10, xlabel = L"Runs $M$", ylabel = "Mean per-channel MSE",
                   title = L"%$(name), $N = %$(N)$", xticks = log_ticks(Ms))
         i == 1 || (ax.ylabelvisible = false)
         plotted = Float64[]
@@ -360,7 +360,7 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
     for (i, family) in enumerate(FAMILIES)
         row, col = divrem(i - 1, 3) .+ (1, 1)
         dfam = d[d.family .== String(family), :]
-        ax = Axis(fig[row, col]; yscale = log10, xlabel = L"N", ylabel = L"Shots required $M_{\mathrm{req}}$",
+        ax = Axis(fig[row, col]; yscale = log10, xlabel = L"N", ylabel = L"Runs required $M_{\mathrm{req}}$",
                   title = FAMILY_TITLES[family], _xaxis(family, dfam.N)...)
         outer_labels!(ax, row, col, 2)
         anchor = nothing
@@ -412,7 +412,7 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
                [MarkerElement(color = :white, strokecolor = COLOR_REF, strokewidth = 0.8, marker = :circle, markersize = 4.5)],
                [LineElement(color = COLOR_REF, linewidth = 0.9, linestyle = :dot)],
                [LineElement(color = COLOR_REF, linewidth = 0.9, linestyle = :dashdot)]]
-    labels = ["Bit flip", "Depolarizing", L"Bound $M_{\mathrm{crb}}$", L"Empirical $M_{\mathrm{emp}}$", "Limited by box",
+    labels = ["Bit flip", "Depolarizing", L"Bound $M_{\mathrm{crb}}$", L"Empirical $M_{\mathrm{emp}}$", "Limited by the parameter range",
               L"\propto N", L"\propto N^2"]
     Legend(fig[3, 1:3], entries, labels; orientation = :horizontal, tellwidth = false, tellheight = true)
     rowgap!(fig.layout, 2, 4)

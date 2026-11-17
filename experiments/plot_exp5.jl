@@ -82,7 +82,7 @@ function plot_exp5_lowtheta(df::DataFrame; design = "single_pass", save_path::Un
     end
     Legend(fig[3, 1:3], vcat([[LineElement(color = c, linewidth = 1.2)] for (_, _, c) in THETA_RANGE_TAGS],
                              [LineElement(color = COLOR_REF, linestyle = :solid), LineElement(color = COLOR_REF, linestyle = :dash)]),
-           Any[l for (_, l, _) in THETA_RANGE_TAGS] |> x -> vcat(x, Any["Bit flip (shield)", "Depolarizing (Euler)"]);
+           Any[l for (_, l, _) in THETA_RANGE_TAGS] |> x -> vcat(x, Any["Bit flip (Hadamard shielding)", "Depolarizing (Euler routing)"]);
            orientation = :horizontal, nbanks = 2, tellheight = true, tellwidth = false)
     save_paper_figure(fig, save_path)
     return fig

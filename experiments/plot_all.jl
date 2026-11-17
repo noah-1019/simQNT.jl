@@ -75,8 +75,13 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
                          @warn "missing $exp11_path; skipping the Exp 11 figure"
 
     exp7_path = joinpath(results_dir, "exp7_robustness.csv")
-    isfile(exp7_path) ? plot_exp7(CSV.read(exp7_path, DataFrame); save_path = joinpath(results_dir, "exp7_robustness.png")) :
-                        @warn "missing $exp7_path; skipping the Exp 7 figure"
+    if isfile(exp7_path)
+        d7 = CSV.read(exp7_path, DataFrame)
+        plot_exp7(d7; save_path = joinpath(results_dir, "exp7_robustness.png"))
+        plot_exp7_by_family(d7; save_path = joinpath(results_dir, "exp7_robustness_by_family.png"))
+    else
+        @warn "missing $exp7_path; skipping the Exp 7 figure"
+    end
     exp7b_path = joinpath(results_dir, "exp7b_two_stage.csv")
     isfile(exp7b_path) ? plot_exp7b(CSV.read(exp7b_path, DataFrame); save_path = joinpath(results_dir, "exp7b_two_stage.png")) :
                          @warn "missing $exp7b_path; skipping the Exp 7b figure"

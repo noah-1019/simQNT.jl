@@ -11,6 +11,7 @@
 using CairoMakie
 
 const PAPER_WIDTH = 516            # \textwidth of IEEEtran conference, in pt
+const COLUMN_WIDTH = 252           # \columnwidth of the same class (read with \showthe\columnwidth), in pt
 const COLOR_BITFLIP = "#2a78d6"
 const COLOR_DEPOL = "#eb6834"
 const COLOR_AQUA = "#1baf7a"
