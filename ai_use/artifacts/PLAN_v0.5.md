@@ -4,6 +4,13 @@ You are the agent implementing this plan. It turns the v0.4 package into the res
 still needs: a fix to pruning, new experiments, a set of adaptive solvers in `src/solvers/`, and a
 multicast benchmark on star networks.
 
+> **Amended 2026-11-10 (second pass, proposed to the owner).** The phases are now grouped into two
+> tracks. **Track A** (Phases 0-5, T, 9a and the wrap-up A8) is everything the static paper needs, and
+> it runs first. **Track B** (Phases 6-8, 9b, 10) is the adaptive solver comparison. It follows Track A,
+> and it becomes its own paper if the owner splits the work. Phase numbers are unchanged, so
+> `experiments/README.md` still matches. New and changed items are marked **A1** to **A8** and are
+> specified in §8, which overrides the README where the two differ.
+
 Three documents work together. Read all three before writing code:
 
 1. **This plan** sets the order of work, the test-first process, the interfaces, and the reference
@@ -31,7 +38,9 @@ details, and `CLAUDE.md` decides the physics. Stop and ask the owner about anyth
 | Criterion | A-optimality first everywhere. D only where the README asks. |
 | Simulation | `PauliFrameBackend()` for every experiment. The register backend is only for cross-checks. |
 | Draws | Use the v0.4 draws (`draw(family, N, r)` in `common.jl`), so results can be compared with v0.4 cell by cell. |
-| Version | `Project.toml` to `0.5.0` in the last phase. |
+| Version | `Project.toml` to `0.5.0` at the end of Track A, the release the static paper cites, and to `0.6.0` at the end of Track B (proposed 2026-11-10; before that: `0.5.0` in the last phase). |
+| Order of work | Track A before Track B (proposed 2026-11-10, see §5). Nothing in Track A may depend on `src/solvers/` except `metrics.jl`. |
+| Paper numbers | Every number and table body that goes into the paper is written from the CSVs by `experiments/paper_numbers.jl` (A7). No number is typed by hand. |
 | Python | `../SDP_solver/` stays frozen. |
 
 ---
@@ -89,7 +98,7 @@ src/
 └── solvers/
     ├── solvers.jl            includes the files below, in this order
     ├── pool.jl               ProbePool: pooled (probe => shots, zeros)
-    ├── metrics.jl            design_value, design_efficiency, regret at the true θ
+    ├── metrics.jl            design_value, design_efficiency, regret at the true θ (written in Phase 5, A3)
     ├── chase.jl              chase!: the OPAL allocation step, a pure function
     ├── loop.jl               AdaptiveTrace, run_adaptive (Algorithm 3 of the paper)
     ├── static.jl             Oracle, Nominal, Uninformed
@@ -105,12 +114,18 @@ test/
 ├── test_solvers.jl           Phases 6-7: loop, baselines, each solver
 └── test_multicast_star.jl    Phase 9 (includes ../experiments/multicast_star.jl)
 experiments/
-├── run_exp5.jl ... run_exp11.jl, plot_exp5.jl ... plot_exp11.jl
+├── run_exp5.jl ... run_exp11.jl, plot_exp5.jl ... plot_exp11.jl   (run_exp7.jl also runs Exp 7b, A4)
+├── paper_numbers.jl          writes results/paper/ from the CSVs, solves nothing (A7)
 ├── multicast_star.jl         IE, BF, RI, RI+M outcome tables, Fisher information, circuits
 ├── validate_v05.jl           slow end-to-end validations, writes results/validation_v05/
 └── results/
     ├── v0.4/                 copies of the v0.4 CSVs
-    └── validation_v05/
+    ├── validation_v05/
+    └── paper/                numbers.tex and one .tex file per table body (A7)
+../../QNT_paper/verification/
+├── input_state_optimality.py   Phase T (a)
+├── certificate_radius.jl       Phase T (b)
+└── cost_aware_constants.py     Phase T (c)
 ```
 
 ---
@@ -236,6 +251,15 @@ each step should cost O(N). Test that no solver ever sends a multi-channel probe
 Each phase ends with every test passing, its real-value validations saved, and one commit on `main`.
 Do not start a phase while the previous one has a failing test or an unexplained validation result.
 
+**Order of work (amended 2026-11-10).**
+
+- **Track A, the static paper:** Phases 0, 1, 2, 3, 5, 4, then T, 9a and the wrap-up A8. Phase 5 runs
+  before Phase 4 because it answers the objection a reviewer raises first, that every static design uses
+  the true θ. Phase 4 does not depend on it.
+- **Track B, the adaptive solver comparison:** Phases 6, 7, 8, 9b, 10.
+
+Finish and report Track A before starting Track B. Track A must not wait on anything in Track B.
+
 ### Phase 0. Baseline
 
 - Run the full suite and confirm 3452 passing tests.
@@ -261,7 +285,8 @@ Do not start a phase while the previous one has a failing test or an unexplained
 **Implement:** choose the prune policy, and test both candidates against R13 on all 10 path draws: a
 lower default `tol`, or keeping every weight that `protocol_matrix` would give at least one shot. Pick the
 one that passes with the smallest change elsewhere, and explain the choice in the commit message.
-Then add `rounds` and `hit_cap` to `run_scaling`'s output.
+Then add `rounds` and `hit_cap` to `run_scaling`'s output, and the cost columns of A1 in the same change, so
+the grid reruns only once.
 
 **Validate on real values:** rerun `run_scaling` (about 45 minutes at v0.4), `run_exp0` and
 `run_exp4_check`. Write `validation_v05/C1_vs_v04.csv` comparing every cell with `results/v0.4/`. Expect
@@ -295,7 +320,7 @@ that solves. Report which lines stop at the time limit, and where.
   computed by hand from `H` (exactly, up to rounding), which is about `0.162/θ` for small θ.
 - The CRB ratio is ≥ 1 for every naive design, as a property test.
 
-**Implement:** `run_exp5.jl`, `plot_exp5.jl`.
+**Implement:** `run_exp5.jl`, `plot_exp5.jl`, including the low-noise arm of A2, where the gain is largest.
 
 **Validate on real values:** compare the CRB ratio on the dumbbell at N = 7 with Exp 0's `seed_uniform`
 row in `exp0_mse_vs_criterion.csv` (a predicted ratio of 1.78 for bit flip, 1.28 for depolarizing, on
@@ -327,13 +352,42 @@ Exp 0's fixed θ).
 - Pitfall 1: `design_experiment(net, M; θ = θ_wrong).crb_exact` differs from `crb(net, ex)`, and the
   experiment uses the latter.
 
-**Implement:** `run_exp7.jl`, `plot_exp7.jl`, using `design_efficiency` from Phase 6 (or write that
-function now, with its Phase 6 tests).
+**Implement:** `src/solvers/metrics.jl` first, with the tests listed for it under Phase 6 (A3). Then
+`run_exp7.jl` and `plot_exp7.jl`, including the two-stage protocol Exp 7b (A4), with A4's own tests and
+pass condition.
 
 **Validate on real values:** under the shield, `1/η` from every Exp 7 row is below Proposition 6's bound
 computed from that row's own ρ and κ. Any violation stops the phase.
 
-**Commit:** "Phase 5: Exp 7, robustness of the static design".
+**Commit:** "Phase 5: Exps 7 and 7b, robustness and a two-stage protocol".
+
+### Phase T. Theory checks (A5)
+
+Three verification scripts that close questions a reviewer is likely to ask: whether `|0⟩` with a Z
+measurement is the best single-qubit probe, whether the certificate can be made global with a finite
+search radius, and how the optimal crossing count changes when the budget counts channel uses instead of
+probes. They need no change in `src/`. The details, expected values and tests are in §8, A5.
+
+**Commit:** "Phase T: theory checks for input states, certificate radius and cost".
+
+### Phase 9a. Multicast on stars, analytic part (A6)
+
+The first half of Phase 9 below: outcome tables, Fisher information by enumeration, R3a-R3c and the three
+resource counts. No circuits and no simulation. See §8, A6.
+
+**Commit:** "Phase 9a: multicast bounds on stars".
+
+### Track A wrap-up (A7, A8)
+
+Write `experiments/paper_numbers.jl` and its outputs (A7), then release Track A as v0.5.0 (A8).
+Report to the owner which `\todo` in the paper each result resolves, and every paper number that changed
+against v0.4.
+
+**Commit:** "Track A: v0.5.0".
+
+---
+
+**Track B starts here.** Do not begin it until Track A is reported and the owner says to go on.
 
 ### Phase 6. Solver infrastructure: pool, metrics, chase, loop, baselines
 
@@ -357,7 +411,8 @@ computed from that row's own ρ and κ. Any violation stops the phase.
 - Same `rng` seed gives an identical trace.
 - On a shielded network no solver ever sends a multi-channel probe.
 
-**Implement:** `pool.jl`, `metrics.jl`, `chase.jl`, `loop.jl`, `static.jl`, the exports.
+**Implement:** `pool.jl`, `chase.jl`, `loop.jl`, `static.jl`, the exports. `metrics.jl` exists since Phase 5
+(A3): keep its tests passing and add any that are still missing from the list above.
 
 **Validate on real values:** run `Oracle`, `Nominal` and `Uninformed` on star 16 and tree 16 (v0.4 draws,
 both noise models) and check that the final MSE of `Oracle` matches the v0.4 Exp 3 cell within its
@@ -370,7 +425,7 @@ Monte-Carlo interval.
 **Tests first, for each solver:**
 - `TwoStage(f)`: the first `f·T` shots go to the out-and-back probes and the rest to one design. On a
   shielded cell with a large first stage, efficiency meets Proposition 6 computed from the first-stage
-  estimate.
+  estimate. On the same draws and seeds it reproduces the rows of `exp7b_two_stage.csv` (A4).
 - `Batched(K)`: exactly K re-solves, with stage sizes as specified.
 - `OPALFixed`, `OPALRoutes`: a batch is exactly `chase!` against the current target; with `θ_oracle = θ`
   the efficiency tends to 1 (V-S1).
@@ -406,6 +461,10 @@ the measured regret rate of `OPALRoutes` without claiming a theorem.
 
 ### Phase 9. Multicast on stars (Exp 11)
 
+**Split by A6.** The table, Fisher-information and R3 tests, and the CSV of bounds, are Phase 9a in
+Track A. The circuit tests, the simulation and the MLE check are Phase 9b in Track B. The text below
+describes both halves.
+
 **Tests first** (`test_multicast_star.jl`):
 - Each protocol's outcome table sums to 1 for random θ.
 - At N = 3 (the 4-node star of De Andrade et al.), the tables equal their Tables I and II entry by entry,
@@ -432,15 +491,24 @@ assume ancillas at the center and that GHZ measurements are global.
 - Add every new run and plot to `run_all.jl` and `plot_all.jl`, and add `--quick` support.
 - Add a v0.5 section to `README.md` (top level) like the v0.4 one, and update `experiments/README.md`'s
   status table.
-- Bump `Project.toml` to `0.5.0`.
+- Bump `Project.toml` to `0.6.0` if Track A was released as `0.5.0` (A8). Otherwise to `0.5.0`.
 - Run the full suite, the quick pipeline and `validate_v05.jl` one last time.
-- **Commit:** "Phase 10: v0.5.0".
+- **Commit:** "Phase 10: v0.6.0" (or v0.5.0, as above).
 
 Exps 12-15 in the README are optional. Do not start them unless the owner asks.
 
 ---
 
 ## 6. Definition of done
+
+**Track A is done when:**
+
+- [ ] Phases 0-5, T, 9a and the wrap-up are committed, and R0-R17 are reproduced or their differences explained.
+- [ ] Exp 7b meets its bound on every shielded run (A4), and Exp 5 reports all three θ ranges (A2).
+- [ ] `results/paper/` is committed, with the list of paper numbers that changed against v0.4 (A7).
+- [ ] Every `\todo` in the paper's results sections has a reported number, or a stated reason why it was not run.
+
+**The whole plan is done when**, in addition:
 
 - [ ] `Pkg.test()` passes, with every new function covered by a test written before it.
 - [ ] All of R0-R17 reproduced within tolerance, or a reported, explained difference.
@@ -459,7 +527,156 @@ Exps 12-15 in the README are optional. Do not start them unless the owner asks.
 - A real-value validation fails and you cannot find a bug. Report the numbers; do not tune them away.
 - You need to change `src/` outside `src/solvers/`, `src/oed/support.jl` (C1) and the column-generation round
   count (C2), or change the public API beyond §4.
-- A full run would take more than about two hours on the laptop.
+- A full run would take more than about two hours on the laptop. Propose the Slurm route in `hpc/` before
+  proposing a smaller grid, and let the owner choose.
 - The prune fix changes results outside the depolarizing path at N = 31 by more than their Monte-Carlo
   intervals.
 - Anything needs downloading, or an optional experiment (12-15) seems worth starting.
+
+---
+
+## 8. Amendments (2026-11-10, second pass)
+
+Each item is here because it changes what the paper can claim, or protects a claim a reviewer is likely
+to test, for little extra work. All of them follow the loop in §1. Where an item changes an experiment,
+this section overrides `experiments/README.md`.
+
+### A1. Record what each design costs (Phase 1, in the same rerun as C2)
+
+The paper's budget counts probes. A reviewer will ask what a design costs in channel uses and in network
+time, and shielded transits are not free on a real network. Phase 1 reruns the whole grid anyway, so add
+these columns to `scaling.csv` now instead of rerunning later:
+
+| Column | Meaning |
+|---|---|
+| `sensing_per_shot` | Mean of `sum(n)` over the M shots of the rounded protocol |
+| `hops_per_shot` | Mean walk length of `compile(net, n)` over the M shots, shielded hops included |
+| `max_hops` | Longest walk in the protocol |
+
+**Tests first:** `sensing_per_shot` equals `sum(counts .* sum(X, dims = 2)) / M` on a protocol built by
+hand. Under Euler routing `hops == sum(n)` for every probe, since every hop senses. Under the shield
+`hops >= sum(n)`, and the difference equals the number of shielded hops in the compiled walk.
+
+### A2. A low-noise arm for Exp 5 (Phase 3)
+
+On the standard grid, `θ ~ U(0.05, 0.3)`, the optimal design beats the naive ones by a factor of 1.3 to
+1.9, which undersells the result. Against a single crossing per channel the gain grows as `0.162/θ`, so it
+is about 10x at `θ ≈ 0.016` and 100x at `θ ≈ 0.0016`, and low noise is the regime real links aim for.
+
+**Do.** Add a `theta_range` column and also run Exp 5 on `U(0.005, 0.03)` and `U(0.0005, 0.003)`, the
+ranges of Exps 9 and 11. Use `θ ./ 10` and `θ ./ 100` of the v0.4 draw, so the three ranges share their
+graphs and random variates. Under the shield the design is closed form, so run every family and N. Under
+Euler routing `n*` is large and pricing may be slow: time one star cell and one tree cell at N = 16 first,
+then run what fits in the time limit and report where each line stops. Compute the bound for every row.
+Simulate a row only after timing one cell with walks of that length.
+
+**Tests first:** the `0.162/θ` check of Phase 3 at `θ = 0.01` and `θ = 0.001`, against `H` by hand. The
+standard range reproduces the standard-grid rows of the same run exactly.
+
+**Report:** the gain versus N for each θ range, and the gain versus the mean θ at a fixed N.
+
+### A3. `metrics.jl` moves to Phase 5
+
+Exp 7 needs `design_value`, `design_efficiency` and `regret`. Write `src/solvers/metrics.jl` in Phase 5,
+with the tests listed for it under Phase 6, so that Track A does not wait on the solver infrastructure.
+Phase 6 then starts from a file that already exists and is tested.
+
+### A4. Exp 7b: a two-stage protocol that needs no prior knowledge (Phase 5)
+
+Every static result designs at the true θ. Exp 7 shows what a wrong design point costs, but the paper also
+needs one protocol that starts from nothing, and one measured answer to how close it gets to the oracle.
+The two-stage plug-in is that protocol. It needs one design solve and none of the solver infrastructure,
+and Proposition 6 predicts that under the shield there is little left to gain beyond it.
+
+**Do.** In `run_exp7.jl`, CSV `exp7b_two_stage.csv`. The cells of Exp 7, both noise models, r = 1..10,
+`rep = 1..30`, total budget `T` in {5 000, 20 000, 80 000}, first-stage fraction `f` in
+{0.02, 0.05, 0.1, 0.2}:
+
+1. Send `round(f T)` shots, spread uniformly over `out_and_back_seed(net)`.
+2. `θ̂ = estimate(...)`. Clip to `[1e-3, θmax - 1e-3]` and count the clip events.
+3. Design at the clipped `θ̂` and send the remaining shots with `protocol_matrix`.
+4. Estimate from the pooled data of both stages. Stack the rows: the likelihood keeps its form.
+
+Baselines on the same draws and seeds: `oracle` (the static design at the true θ, all T shots), `nominal`
+(designed once at θ = 0.175 on every channel) and `uninformed` (all T shots on the seed).
+
+Columns: `family, N, noise, r, rep, T, f, protocol, eta, eta_design, mse_total, mse_total_se,
+boundary_frac, clip_events, n_probes_used, design_seconds`. `eta` is the efficiency of the pooled empirical
+design at the true θ, and `eta_design` that of the second-stage design alone.
+
+**Tests first:**
+
+- `f = 1` reproduces `uninformed` exactly on the same seed.
+- Information adds, so `M_pool ⪰ (1 - f) M_design` and therefore `eta >= (1 - f) * eta_design`, up to
+  rounding. Test this on every row.
+- With `θ̂` forced to the true θ, `eta >= 1 - f` up to rounding.
+- Pitfall 1 of the README: efficiencies and bounds are evaluated at `net.θ`, never at the design's θ.
+
+**Pass if.** Under the shield with A-optimal weights, `1/eta <= bound / (1 - f)` on every run, with
+Proposition 6's bound computed from that run's own ρ and κ. Any violation stops the phase.
+
+**Report:** per family and noise model, the smallest `f` whose MSE is within its Monte-Carlo interval of
+the oracle's, how the two-stage protocol compares with `nominal` and `uninformed`, and whether networks
+under Euler routing need a larger first stage than shielded ones.
+
+### A5. Phase T: theory checks that close likely reviewer questions
+
+These are verification scripts in `../../QNT_paper/verification/` (the owner asks for them through this
+plan), each with a saved output. They need no change in `src/` and can run at any point in Track A.
+
+**(a) Is `|0⟩` with a Z measurement the best single-qubit probe?** Theorem 2 is optimal over probes that
+are prepared in `|0⟩` and measured in Z. For a pure input whose Bloch vector makes an angle α with the y-z
+plane, the QFI of a bit-flip probe should be `cos²α` times the paper's value, so `|0⟩` is optimal, and a
+probe that is half of a Bell pair with an idle ancilla should have the same QFI as `|0⟩`. A numerical check
+on 2026-11-10 agreed with both to 10 digits at θ = 0.07 and n = 5. Script `input_state_optimality.py`:
+compute the SLD QFI numerically over a grid of input states, several θ and n, both noise models, and the
+Bell-pair input. Expected ratios: `cos²α` for bit flip, 1 for depolarizing (by symmetry), 1 for the
+ancilla. This supports a short proposition, which the owner writes and proves.
+
+**(b) A finite radius for the certificate.** Pricing is a local search, so optimality under Euler routing
+is certified only over the candidates. But `ψ_A(n) <= H(u(n)) · λ_max(D⁻¹ M⁻² D⁻¹) / ℓ_min²`, using
+`‖n‖₂ <= sum(n) <= u(n) / (2 ℓ_min)`, and `H` decreases for `u > u*`. So there is a `U0` beyond which no
+probe can violate the certificate, and enumerating every feasible probe with `u(n) <= U0` is a complete
+proof of optimality. The same argument with `M⁻¹` covers D. Script `certificate_radius.jl`: compute `U0`
+for the 8 reference instances and the 200 depolarizing cells with N <= 6, report whether the existing
+enumeration box covers it, and where it does not, report the number of probes to enumerate before
+extending the enumeration. **Tests first:** on random small instances, no enumerated probe with `u > U0`
+has `ψ > b`. If `U0` makes enumeration infeasible even at N <= 6, report that. Do not loosen the bound.
+
+**(c) Probes versus channel uses.** `n*` maximizes the information per probe. Per sensing crossing the
+information is proportional to `H(u)/u`, which is largest as `u → 0`, so the best crossing count depends
+on what a probe costs. With a cost of `c0 + n` per probe, where `c0` is preparation, measurement and
+transit in units of one crossing, the single-channel optimum maximizes `H(2nℓ) / (ℓ² (n + c0))`. Script
+`cost_aware_constants.py`: tabulate the optimal `u`, `Q` and `P0` for `c0` in {0, 1, 3, 10, 30, ∞} and θ in
+{0.001, 0.01, 0.1}. `c0 = ∞` must reproduce R0. Together with A1's `hops_per_shot`, this gives the paper
+one table that states its optimality under both budgets. It is the analytic part of the README's Exp 14.
+The full experiment stays optional.
+
+### A6. Phase 9 splits into 9a (Track A) and 9b (Track B)
+
+**9a, analytic benchmark.** The outcome tables, the Fisher information by enumeration, R3a-R3c, and the
+three resource counts (per state, per qubit, per channel use) on the three θ ranges, written to
+`exp11_multicast.csv`. Its tests are every Phase 9 test except the circuit test. This is enough for a
+comparison table in the paper, presented as bounds computed from the published outcome distributions,
+together with the assumptions those protocols make (ancillas at the center, global GHZ measurements).
+
+**9b, simulation.** The circuits for `_pf_sample`, the frequency test, and the MLE reaching the bound at
+N = 8. This runs in Track B, or at the end of Track A if the owner asks.
+
+### A7. Paper numbers come from one script (Track A wrap-up)
+
+`experiments/paper_numbers.jl` reads the CSVs and writes `results/paper/numbers.tex`, with one
+`\newcommand` per number, named after what it is (for example `\bitflipBudgetPerChannel`), and one `.tex`
+file per table body. The paper inputs these files, so no number is typed by hand and a rerun cannot leave
+a stale value behind. The script never solves or simulates anything.
+
+**Tests first:** from the v0.4 CSVs it reproduces five numbers that are already in the paper: the budget
+prefactor 1074, the star's A-value slope 2.00 and budget slope 1.00, the tree's routing factor 2.08, and
+the bit-flip ratio range 0.92 to 1.09. After Phase 1, it lists every paper number that changed against
+v0.4, with the old and new values.
+
+### A8. Release at the end of Track A
+
+Add the Track A runs and plots to `run_all.jl` and `plot_all.jl` with `--quick` support, update both
+READMEs, run the full suite and the quick pipeline, and set `Project.toml` to `0.5.0`. The owner tags,
+pushes and archives the release. Track B then ends at `0.6.0` in Phase 10.

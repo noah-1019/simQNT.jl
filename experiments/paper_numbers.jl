@@ -253,7 +253,7 @@ function write_table(path, rows::Vector{<:AbstractString})
 end
 
 _fam_title(f) = Dict("star" => "Star", "dumbbell" => "Dumbbell", "random_sparse" => "Random sparse", "random_dense" => "Random dense",
-                     "tree" => "Tree", "path" => "Path")[String(f)]
+                     "tree" => "Complete binary tree", "path" => "Path")[String(f)]
 
 function table_bodies(dir::AbstractString, outdir::AbstractString)
     # Table of slopes and of the depolarizing / bit-flip ratio at the largest N (the paper's tab:exp12)
