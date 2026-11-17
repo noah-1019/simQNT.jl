@@ -44,7 +44,9 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
         end
         exp6_path = joinpath(results_dir, "scaling_bitflip_euler.csv")
         if isfile(exp6_path)
-            plot_exp6(CSV.read(exp6_path, DataFrame), df; save_path = joinpath(results_dir, "exp6_shield_gain.png"))
+            depol_path = joinpath(@__DIR__, "..", "..", "QNT_paper", "verification", "outputs", "routing_factor_depol_by_N.csv")
+            depol = isfile(depol_path) ? CSV.read(depol_path, DataFrame) : (@warn("missing $depol_path; plotting bit flip only in the Exp 6 figure"); nothing)
+            plot_exp6(CSV.read(exp6_path, DataFrame), df, depol; save_path = joinpath(results_dir, "exp6_shield_gain.png"))
         else
             @warn "missing $exp6_path; skipping the Exp 6 figure"
         end

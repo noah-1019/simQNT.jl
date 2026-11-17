@@ -1,0 +1,54 @@
+== simQNT status
+?? experiments/results/diagnostics/
+== simQNT diff stat
+== QNT_paper status
+ M papers/paper_1/generated/table_exp12.tex
+ M papers/paper_1/generated/table_exp4.tex
+ M papers/paper_1/generated/table_exp6.tex
+ M papers/paper_1/refs.bib
+ M papers/proofs/QNTProofs/Section2_ProbeInformation.lean
+ M papers/proofs/QNTProofs/Section3_HowManyCrossings.lean
+ M papers/proofs/QNTProofs/Section4_DesignsAndCertificate.lean
+?? papers/paper_1/figures/bound_scatter.pdf
+?? papers/paper_1/figures/cost_universal_curve.pdf
+?? papers/paper_1/figures/crossings_tradeoff.pdf
+?? papers/paper_1/figures/exp5_gain_bars.pdf
+?? papers/paper_1/figures/exp5_gain_bars_depol.pdf
+?? papers/paper_1/figures/noise_routing_factors.pdf
+?? papers/paper_1/figures/routing_factors.pdf
+?? papers/paper_1/figures/topology_families.pdf
+?? papers/paper_1/main_v3.tex
+?? papers/paper_1/version3/
+?? papers/proofs/explainer/
+?? verification/cost_universal_curve.py
+?? verification/gain_measured_mse.py
+?? verification/gain_measured_mse_depol.py
+?? verification/noise_factor_by_range.py
+?? verification/outputs/bound_scatter.txt
+?? verification/outputs/cost_curve_values.txt
+?? verification/outputs/cost_universal_curve.txt
+?? verification/outputs/crossings_tradeoff.txt
+?? verification/outputs/exp5_gain_bars_depol_values.csv
+?? verification/outputs/exp5_gain_bars_values.csv
+?? verification/outputs/gain_measured_mse.txt
+?? verification/outputs/gain_measured_mse_depol.txt
+?? verification/outputs/noise_factor_by_range.txt
+?? verification/outputs/routing_mse_check.txt
+?? verification/plot_bound_scatter.py
+?? verification/plot_cost_curve.py
+?? verification/plot_crossings_tradeoff.py
+?? verification/plot_factors.py
+?? verification/plot_gain_bars.py
+?? verification/plot_routing_dots.py
+?? verification/plot_topologies.py
+?? verification/routing_mse_check.py
+?? verification/singlepass_weights_and_D.py
+== QNT_paper diff stat
+ papers/paper_1/generated/table_exp12.tex           |   2 +-
+ papers/paper_1/generated/table_exp4.tex            |   2 +-
+ papers/paper_1/generated/table_exp6.tex            |   4 +-
+ papers/paper_1/refs.bib                            |  33 ++
+ .../QNTProofs/Section2_ProbeInformation.lean       | 256 ++++++++-
+ .../QNTProofs/Section3_HowManyCrossings.lean       | 631 ++++++++++++++++++++-
+ .../QNTProofs/Section4_DesignsAndCertificate.lean  | 163 +++++-
+ 7 files changed, 1071 insertions(+), 20 deletions(-)

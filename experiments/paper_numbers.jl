@@ -292,18 +292,25 @@ function table_bodies(dir::AbstractString, outdir::AbstractString)
         end
         write_table(joinpath(outdir, "table_exp9_constants.tex"), rows)
     end
-    # Exp 6: the routing penalty of losing the shield, at the largest N and the mid N of each family
+    # Exp 6: the routing factor of bit flip (losing the shield) and of depolarizing, at the largest N and the mid N of each family
     e = _read("scaling_bitflip_euler.csv"; dir)
     if e !== nothing
         s = d[(d.noise .== "BitFlip") .& (d.criterion .== "A"), :]
         j = innerjoin(e[e.status .== "optimal", :], s; on = [:family, :N, :r], renamecols = "_e" => "_s")
+        depol_euler = d[(d.noise .== "Depolarizing") .& (d.routing .== "EulerTrail") .& (d.criterion .== "A") .& (d.status .∈ Ref(("optimal", "closed_form"))), :]
+        c_dep = fisher_scale(Depolarizing())
         rows = String[]
         for f in PN_FAMILIES
             jf = j[j.family .== String(f), :]; isempty(jf) && continue
             Ns = sort(unique(jf.N)); pick = unique([Ns[max(1, length(Ns) ÷ 2)], last(Ns)])
             for N in pick
                 jn = jf[jf.N .== N, :]
-                push!(rows, @sprintf("%s & %d & %s & %d \\\\", _fam_title(f), N, fmt(mean(jn.value_e) / mean(jn.value_s)), nrow(jn)))
+                # depolarizing at the same (family, N): ratio of means of A_dep over A_free (the closed form at the depolarizing q)
+                # over the draws whose Euler / A row has a good status; "--" and 0 when none solved
+                dn = depol_euler[(depol_euler.family .== String(f)) .& (depol_euler.N .== N), :]
+                dfree = [closed_form_design(shrink.(Ref(Depolarizing()), draw(f, N, r)[3]); criterion = :A).value / c_dep for r in dn.r]
+                dfac = isempty(dn) ? "--" : fmt(mean(dn.value) / mean(dfree))
+                push!(rows, @sprintf("%s & %d & %s & %d & %s & %d \\\\", _fam_title(f), N, fmt(mean(jn.value_e) / mean(jn.value_s)), nrow(jn), dfac, nrow(dn)))
             end
         end
         write_table(joinpath(outdir, "table_exp6.tex"), rows)
