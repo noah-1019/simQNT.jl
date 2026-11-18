@@ -44,8 +44,8 @@ The numbers of the scaling experiments recomputed from a `scaling.csv`: log-log 
 the depolarizing / bit-flip ratio at the largest N split into noise and routing factors, the budget per channel, the
 MSE / CRB ranges, and the rounding efficiency. Works on `results/scaling.csv` and on `results/v0.4/scaling.csv` alike.
 """
-function scaling_numbers(path::AbstractString)
-    d = CSV.read(path, DataFrame)
+scaling_numbers(path::AbstractString) = scaling_numbers(CSV.read(path, DataFrame))
+function scaling_numbers(d::DataFrame)
     d = d[d.status .∈ Ref(PN_OK), :]
     n = Numbers()
     cell(f, noise, c, N) = d[(d.family .== String(f)) .& (d.noise .== noise) .& (d.criterion .== c) .& (d.N .== N), :]
@@ -410,6 +410,17 @@ function routing_draws40(dir::AbstractString)
     return (nums = nums, table_exp6 = rows)
 end
 
+# Fig. 10 / tab:exp4 on 30 draws for the random families (18 Nov): the \budgetSlope{Bitflip,Depol}{RandomSparse,RandomDense} macros are
+# the M_crb slopes of tab:exp4, so they come from scaling.csv plus scaling_random_draws30.csv like the table (exp4_slopes.csv). Every other
+# number of the random families (A and D slopes, ratios, MSE ranges) stays on the 10 draws of scaling.csv.
+function budget_draws30(dir::AbstractString)
+    p = joinpath(dir, "scaling_random_draws30.csv")
+    isfile(p) || return nothing
+    d = vcat(CSV.read(joinpath(dir, "scaling.csv"), DataFrame), CSV.read(p, DataFrame); cols = :union)
+    keep = Set("budgetSlope" * nz * fam for nz in ("Bitflip", "Depol") for fam in ("RandomSparse", "RandomDense"))
+    return (nums = Dict(k => v for (k, v) in scaling_numbers(d) if k in keep),)
+end
+
 # replace, in place, the values of the numbers that the 40 draws provide (the names and their order stay)
 function apply_draws40!(n::Numbers, r40)
     r40 === nothing && return n
@@ -441,6 +452,7 @@ function paper_numbers(; dir::AbstractString = PN_RESULTS)
     end
     append!(n.items, new_numbers(dir).items)
     apply_draws40!(n, routing_draws40(dir))                         # the routing study on 40 draws, see routing_draws40
+    apply_draws40!(n, budget_draws30(dir))                          # the budget slopes of the random families on 30 draws
     write_numbers_tex(joinpath(outdir, "numbers.tex"), n.items)
     table_bodies(dir, outdir)
     ch = changed_vs_v04(dir)
