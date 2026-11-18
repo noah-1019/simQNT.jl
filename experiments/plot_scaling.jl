@@ -414,7 +414,7 @@ function plot_exp4(df::DataFrame; ε::Real = 0.01,
                [LineElement(color = COLOR_REF, linewidth = 0.9, linestyle = :dashdot)]]
     labels = ["Bit flip", "Depolarizing", L"Bound $M_{\mathrm{crb}}$", L"Empirical $M_{\mathrm{emp}}$", "Limited by the parameter range",
               L"\propto N", L"\propto N^2"]
-    Legend(fig[3, 1:3], entries, labels; orientation = :horizontal, tellwidth = false, tellheight = true)
+    Legend(fig[3, 1:3], entries, labels; orientation = :horizontal, nbanks = 2, tellwidth = false, tellheight = true)
     rowgap!(fig.layout, 2, 4)
     save_paper_figure(fig, save_path)
 

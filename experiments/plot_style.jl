@@ -46,7 +46,7 @@ set_theme!(PAPER_THEME)
 # spans less than one. Fractional exponents such as 10^{2.5} are never used. Candidates just
 # outside the data are allowed because the axis has a small margin; Makie drops any that
 # fall outside the final limits.
-function log_ticks(vals)
+function log_ticks(vals; plain::Bool = false)
     v = filter(x -> isfinite(x) && x > 0, collect(Float64, vals))
     isempty(v) && return Makie.automatic
     lo, hi = extrema(v)
@@ -62,20 +62,25 @@ function log_ticks(vals)
     end
     pts = filter(((m, k),) -> lo / 1.1 <= m * 10.0^k <= hi * 1.1, pts)
     if length(pts) < 2                       # keep at least two ticks on a very narrow range
-        return ([lo, hi], [_sci_label(lo), _sci_label(hi)])
+        return ([lo, hi], [_sci_label(lo; plain), _sci_label(hi; plain)])
     end
-    return ([m * 10.0^k for (m, k) in pts], [_tick_label(m, k) for (m, k) in pts])
+    return ([m * 10.0^k for (m, k) in pts], [_tick_label(m, k; plain) for (m, k) in pts])
 end
 
-function _tick_label(m::Real, k::Integer)
+# `plain = true` writes 0.01 ... 5000 as ordinary numbers ("2", "0.5", "1000") and keeps the 10^k form outside that range.
+function _tick_label(m::Real, k::Integer; plain::Bool = false)
+    if plain && -2 <= k <= 3
+        x = m * 10.0^k
+        return string(round(x; sigdigits = 3) |> y -> isinteger(y) ? string(Int(y)) : string(y))
+    end
     m == 1 && return L"10^{%$k}"
     mstr = isinteger(m) ? string(Int(m)) : string(m)
     return L"%$(mstr) \times 10^{%$k}"
 end
 
-function _sci_label(x::Real)
+function _sci_label(x::Real; plain::Bool = false)
     k = floor(Int, log10(x))
-    return _tick_label(round(x / 10.0^k, sigdigits = 2), k)
+    return _tick_label(round(x / 10.0^k, sigdigits = 2), k; plain)
 end
 
 # Ticks for a log axis of N: powers of two inside the range.

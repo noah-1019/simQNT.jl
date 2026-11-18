@@ -151,7 +151,7 @@ function plot_exp7b(df::DataFrame; T = 20_000, save_path::Union{Nothing,Abstract
             append!(plotted, ys, [nom])
         end
         hlines!(ax, [1.0]; color = COLOR_REF, linestyle = :dash, linewidth = 0.8)
-        ax.yticks = log_ticks(plotted)
+        ax.yticks = log_ticks(plotted; plain = true)
     end
     Legend(fig[3, 1:5], [noise_legend_entry(c, m) for (_, _, c, m) in NOISE_STYLE] ∪ [[LineElement(color = COLOR_AQUA), MarkerElement(color = COLOR_AQUA, marker = :utriangle, markersize = 3.5)],
                                                                                             LineElement(color = COLOR_REF, linestyle = :dash), LineElement(color = COLOR_REF, linestyle = :dot)],

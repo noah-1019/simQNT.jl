@@ -69,7 +69,7 @@ function plot_exp6(euler::DataFrame, shield::DataFrame, depol::Union{Nothing,Dat
             t = collect(range(ceil(lo * 10) / 10, floor(hi * 10) / 10; step = 0.1))
             ax.yticks = (t, [string(round(x, digits = 1)) for x in t])
         else
-            ax.yticks = log_ticks(plotted)
+            ax.yticks = log_ticks(plotted; plain = true)
         end
     end
     Legend(fig[3, 1:3],
