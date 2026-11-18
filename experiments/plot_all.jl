@@ -64,7 +64,7 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
         @warn "missing $exp5_path; skipping the Exp 5 figures"
     end
 
-    exp9_path = joinpath(results_dir, "exp9_constants.csv")
+    exp9_path = joinpath(results_dir, "exp9_constants_dense.csv")      # 18 Nov: the dense run; exp9_constants.csv is the older 10-point one
     isfile(exp9_path) ? plot_exp9(CSV.read(exp9_path, DataFrame); save_path = joinpath(results_dir, "exp9_constants.png")) :
                         @warn "missing $exp9_path; skipping the Exp 9 figure"
 

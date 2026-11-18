@@ -1,6 +1,7 @@
 # Exp 9: the single-channel constants and the noise-strength sweep.
 #
 #   julia --project=experiments experiments/run_exp9.jl            # -> results/exp9_constants.csv, results/exp9_noise.csv
+#   julia --project=experiments experiments/run_exp9.jl dense      # -> results/exp9_constants_dense.csv (Fig. 5, 18 Nov)
 #
 # Constants: for common theta and both noise models, 2e6 shots of the optimal single-channel probe (n* crossings of one
 # channel between two terminals, Pauli-frame backend). Reported: the integer n*, the empirical P0 with a 95% Wilson
@@ -18,6 +19,11 @@ include(joinpath(@__DIR__, "common.jl"))
 const U_STAR = 1.5936242600400400
 const P0_STAR = (1 + exp(-U_STAR / 2)) / 2
 const THETAS9 = (0.001, 0.003, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.45)
+# 18 Nov 2026 (smoother Fig. 5): 36 log-spaced values from 0.001 to 0.45 for both noise models, rounded to 4 significant digits so the
+# keys are clean, plus 0.5, 0.55, 0.6, 0.65, 0.7 for depolarizing only (its theta_max is 0.75; bit flip's is 0.5). Same shots and seeding.
+const THETAS9_DENSE = Tuple(unique(round.(exp.(range(log(0.001), log(0.45), length = 36)); sigdigits = 4)))
+const THETAS9_DENSE_DEPOL_EXTRA = (0.5, 0.55, 0.6, 0.65, 0.7)
+const EXP9_CONSTANTS_DENSE = joinpath(@__DIR__, "results", "exp9_constants_dense.csv")
 const EXP9_CONSTANTS = joinpath(@__DIR__, "results", "exp9_constants.csv")
 const EXP9_NOISE = joinpath(@__DIR__, "results", "exp9_noise.csv")
 
@@ -93,7 +99,10 @@ function run_exp9_noise(; exp5_path = joinpath(@__DIR__, "results", "exp5_gain.c
     return df
 end
 
-if abspath(PROGRAM_FILE) == (@__FILE__)
+if abspath(PROGRAM_FILE) == (@__FILE__) && !isempty(ARGS) && ARGS[1] == "dense"
+    run_exp9_constants(; thetas = THETAS9_DENSE, noises = (BitFlip(), Depolarizing()), path = EXP9_CONSTANTS_DENSE)
+    run_exp9_constants(; thetas = THETAS9_DENSE_DEPOL_EXTRA, noises = (Depolarizing(),), path = EXP9_CONSTANTS_DENSE)
+elseif abspath(PROGRAM_FILE) == (@__FILE__)
     run_exp9_constants()
     run_exp9_noise()
 end
