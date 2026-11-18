@@ -268,7 +268,8 @@ end
 # `:isolated_long` (n_iso = 2 * scale, so the total log-shrinkage per probe matches the standard range; names `*_isolated_long`).
 # The rng keys are those of Exp 7b without the scale (the three ranges share random numbers, as in Exp 5), and the long variant
 # adds the tag :long. The oracle and the flat guess ("nominal") are run once per (cell, draw, rep), in the first variant's call.
-# Extra columns: theta_range, scale, flat_theta, theta_floor, n_iso (0 for the oracle and the flat guess).
+# Extra columns: theta_range, scale, flat_theta, theta_floor, n_iso (0 for the oracle and the flat guess), simqnt_version (rows of the
+# committed exp7c_two_stage_lowtheta.csv were all written with 0.5.1 but predate this column).
 
 const EXP7C_PATH = joinpath(@__DIR__, "results", "exp7c_two_stage_lowtheta.csv")
 const EXP7C_KEY = (:family, :N, :noise, :r, :rep, :T, :f, :protocol, :scale)
@@ -292,7 +293,8 @@ function run_exp7c(; cells = EXP7_CELLS, scales = (10, 100), variants = (:isolat
             reference = design_value(oracle.X[oracle.support, :], oracle.p[oracle.support], shrink.(Ref(noise), θ))
             warm = oracle.X[oracle.support, :]
             floor_ = 1e-3 / scale
-            extra(n_iso) = (theta_range = theta_range_tag7(scale), scale = scale, flat_theta = flat, theta_floor = floor_, n_iso = n_iso)
+            extra(n_iso) = (theta_range = theta_range_tag7(scale), scale = scale, flat_theta = flat, theta_floor = floor_, n_iso = n_iso,
+                            simqnt_version = string(pkgversion(simQNT)))      # which estimator produced the row (0.5.1 = two starts)
             for rep in 1:reps
                 done((String(family), N, "BitFlip", r, rep, last(Ts), last(fs), lastproto, scale)) && continue
                 for (vi, variant) in enumerate(variants)

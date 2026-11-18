@@ -232,6 +232,47 @@ function new_numbers(dir::AbstractString = PN_RESULTS)
             i === nothing || add!(n, "crossoverN" * bn * tag, exp(log(Ns[i]) + (log(Ns[i+1]) - log(Ns[i])) * (1 - rs[i]) / (rs[i+1] - rs[i])); d = 1)
         end
     end
+    # Numbers that used to be typed by hand in the paper (PLAN_paper1_v3 N3, 17 Nov night). Macros only; the paper text still has the
+    # typed values until Noah replaces them.
+    # (1) routing.tex: the bit-flip routing factor on the random graphs, mean over draws at each N, smallest and largest over N
+    #     (results/diagnostics/exp6_pattern_table.csv is the same table)
+    if e !== nothing && s !== nothing
+        sa = s[(s.noise .== "BitFlip") .& (s.criterion .== "A") .& (s.status .∈ Ref(("closed_form", "optimal"))), :]
+        j6 = innerjoin(e[e.status .== "optimal", :], sa; on = [:family, :N, :r], renamecols = "_e" => "_s")
+        j6.gain = j6.value_e ./ j6.value_s
+        means = [mean(g.gain) for ((fam, N), g) in pairs(groupby(j6[j6.family .∈ Ref(("random_sparse", "random_dense")), :], [:family, :N]))]
+        isempty(means) || (add!(n, "shieldGainRandomGraphsMin", minimum(means); d = 1); add!(n, "shieldGainRandomGraphsMax", maximum(means); d = 1))
+    end
+    # (2) appendix_tables.tex, the Euler-routing sentence: mean efficiency per family from exp7_robustness.csv
+    r7 = _read("exp7_robustness.csv"; dir)
+    if r7 !== nothing
+        r7 = r7[(r7.status .∈ Ref(("closed_form", "optimal", "optimal_inaccurate"))) .& isfinite.(r7.eta), :]
+        fam_eta(noise, kind, par, fam) = mean(r7[(r7.noise .== noise) .& (r7.kind .== kind) .& (r7.param .== par) .& (r7.family .== fam), :eta])
+        add!(n, "eulerEtaPathMinusHalf", fam_eta("Depolarizing", "common", -0.5, "path"))
+        others = [fam_eta("Depolarizing", "common", -0.5, f) for f in ("star", "tree", "dumbbell", "random_sparse")]
+        add!(n, "eulerEtaOthersMinusHalfMin", minimum(others)); add!(n, "eulerEtaOthersMinusHalfMax", maximum(others))
+        for (f, nm) in (("tree", "Tree"), ("random_sparse", "RandomSparse"), ("path", "Path"))
+            add!(n, "eulerEtaSigmaHalf" * nm, fam_eta("Depolarizing", "indep", 0.5, f))
+            add!(n, "shieldEtaSigmaHalf" * nm, fam_eta("BitFlip", "indep", 0.5, f))
+        end
+    end
+    # (3) bound_check.tex, the diagnosis of the 26 outliers of the FIRST run: results/diagnostics/outliers_spread.csv and the first-run
+    #     exp5_gain.csv (always read from results/, not from `dir`: the rerun has no outliers)
+    sp = joinpath(PN_RESULTS, "diagnostics", "outliers_spread.csv")
+    g5 = _read("exp5_gain.csv"; dir = PN_RESULTS)
+    if isfile(sp) && g5 !== nothing
+        so = CSV.read(sp, DataFrame); so = so[so.group .== "outlier", :]
+        add!(n, "outlierPairs", nrow(so); d = 0); add!(n, "outlierBadReps", sum(so.n_bad); d = 0); add!(n, "outlierReps", 30 * nrow(so); d = 0)
+        add!(n, "outlierRatioAfterMedian", median(so.mse_over_bound_best_of_two)); add!(n, "outlierRatioAfterMax", maximum(so.mse_over_bound_best_of_two))
+        cellkeys = Set{Tuple{String,Int,Int,String}}()
+        for c in so.cell
+            m = match(r"^(.*)_(\d+)_(\d+)_s(\d+)$", c)
+            push!(cellkeys, (String(m.captures[1]), parse(Int, m.captures[2]), parse(Int, m.captures[3]), m.captures[4] == "10" ? "0.005-0.03" : "0.0005-0.003"))
+        end
+        o5 = g5[(g5.design .== "optimal") .& (g5.noise .== "Depolarizing") .& (g5.theta_range .!= "0.05-0.3"), :]
+        out5 = o5[[(r.family, r.N, r.r, r.theta_range) in cellkeys for r in eachrow(o5)], :]
+        add!(n, "outlierNoEdge", count(out5.boundary_frac .== 0); d = 0); add!(n, "outlierMaxEdgePercent", 100 * maximum(out5.boundary_frac); d = 1)
+    end
     return n
 end
 
