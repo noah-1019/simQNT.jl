@@ -1,0 +1,7 @@
+experiment,status,n_old,n_new,compared,design_not_reproduced,mse_changed,median_rel,max_rel,over5_old,over5_new
+"Exps 1-4 (scaling.csv), A and D",complete,2100,2100,2099,0,66,0.019204390302072792,0.3765034812532037,0,0
+"Exp 6 (bit flip, Euler)",complete,450,450,447,0,42,0.011995590344110388,0.3998462849078203,0,0
+"Exp 5, other arms",partial,11453,8550,8550,0,99,0.007830612236930434,0.4269260352150052,0,0
+Exp 7 (robustness),not run,,0,0,0,0,NaN,NaN,0,0
+Exp 10 (budget),complete,270,270,270,0,36,0.012642097734967672,0.39845362074239093,0,0
+Exp 0,complete,86,86,86,0,0,0.0,0.0,0,0
