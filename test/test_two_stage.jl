@@ -94,3 +94,55 @@ end
     @test eta(:isolated) > 0.8                                       # near the oracle
     @test eta(:out_and_back) < 0.2                                   # the finding of Exp 7b: the seed cannot
 end
+
+# --- Exp 7c: low-noise keywords (θfloor, n_iso) ------------------------------------------------------------------
+@testset "clipping floor θfloor" begin
+    net = Network(star(8)..., fill(5e-4, 8); noise = BitFlip(), routing = HadamardShield())
+    T = 20_000
+    kw = (rng1 = Xoshiro(1), rng2 = Xoshiro(2), θdesign = fill(5e-4, 8))
+    s = two_stage_run(net, T, 0.1; kw..., θfloor = 1e-5)
+    @test s.clip_events == 0                                         # a forced design point is never counted as clipped
+    @test s.θdesign == fill(5e-4, 8)                                 # 5e-4 is above the floor 1e-5: not clipped
+    s0 = two_stage_run(net, T, 0.1; kw...)                           # default floor 1e-3 lifts 5e-4 to 1e-3
+    @test s0.θdesign == fill(1e-3, 8)
+    # the first-stage estimate itself is clipped to the floor: with 25 isolated runs per channel at θ = 1e-3 most estimates are 0
+    net3 = Network(star(8)..., fill(1e-3, 8); noise = BitFlip(), routing = HadamardShield())
+    r = two_stage_run(net3, 200 * 5, 0.2; rng1 = Xoshiro(3), rng2 = Xoshiro(4), first_stage = :isolated, θfloor = 1e-5)
+    @test all(r.θdesign .>= 1e-5 - 1e-18) && all(r.θdesign .<= 0.5 - 1e-3 + 1e-18)
+    @test count(r.θfirst .<= 1e-9) == count(r.θdesign .== 1e-5) + count((r.θfirst .<= 1e-9) .& (r.θdesign .> 1e-5))
+end
+
+@testset "isolated first stage with n_iso crossings" begin
+    net = _star8(BitFlip(), HadamardShield())
+    X, c = seed_protocol(net, 8000; kind = :isolated, n_iso = 20)
+    @test X == 20 .* Matrix{Int}(LinearAlgebra.I, 8, 8)
+    @test c == fill(1000, 8)
+    @test seed_protocol(net, 8000; kind = :isolated)[1] == 2 .* Matrix{Int}(LinearAlgebra.I, 8, 8)        # default unchanged
+    @test_throws ArgumentError seed_protocol(net, 8000; kind = :isolated, n_iso = 3)
+    @test_throws ArgumentError seed_protocol(net, 8000; kind = :isolated, n_iso = 0)
+    # f = 1 reproduces the long isolated uninformed run on the same seed
+    u = uninformed_run(net, 5000; rng = Xoshiro(3), first_stage = :isolated, n_iso = 20)
+    s = two_stage_run(net, 5000, 1.0; rng1 = Xoshiro(3), rng2 = Xoshiro(4), first_stage = :isolated, n_iso = 20)
+    @test s.X == u.X && s.shots == u.shots && s.θhat == u.θhat
+    @test all(s.X .∈ Ref((0, 20)))
+end
+
+# The reason for the long isolated variant, from the formula and not from the code: at θ = 0.001 with 25 runs per channel the
+# first-stage estimate of a channel is exactly 0 when all 25 outcomes are 0, which has probability ((1 + Q)/2)^25, Q = (1 - 2θ)^n:
+# 0.9513 at n = 2 and 0.6093 at n = 20. A fraction of zeros that shrinks with n is the point.
+@testset "fraction of zero first-stage estimates at θ = 0.001, 25 runs per channel" begin
+    net = Network(star(8)..., fill(0.001, 8); noise = BitFlip(), routing = HadamardShield())
+    for (n, expected) in ((2, 0.9513), (20, 0.6093))
+        Q = (1 - 2 * 0.001)^n
+        p0 = ((1 + Q) / 2)^25
+        @test isapprox(p0, expected; atol = 5e-4)
+        nz, ntot = 0, 0
+        for rep in 1:400
+            u = uninformed_run(net, 200; rng = Xoshiro(hash((n, rep))), first_stage = :isolated, n_iso = n)    # 200 / 8 = 25 runs per channel
+            @test all(u.shots .== 25)
+            nz += count(u.θhat .<= 1e-6); ntot += 8
+        end
+        z = (nz / ntot - p0) / sqrt(p0 * (1 - p0) / ntot)
+        @test abs(z) < 4.5
+    end
+end
