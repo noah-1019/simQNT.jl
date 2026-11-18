@@ -59,7 +59,8 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
         d5 = CSV.read(exp5_path, DataFrame)
         plot_exp5(d5; save_path = joinpath(results_dir, "exp5_gain.png"))
         plot_exp5_lowtheta(d5; save_path = joinpath(results_dir, "exp5_gain_lowtheta.png"))
-        plot_exp5_vs_theta(d5; save_path = joinpath(results_dir, "exp5_gain_vs_theta.png"))
+        sweep_path = joinpath(results_dir, "exp5_gain_sweep.csv")              # 18 Nov: the sweep of the noise scale, if present
+        plot_exp5_vs_theta(isfile(sweep_path) ? CSV.read(sweep_path, DataFrame) : d5; save_path = joinpath(results_dir, "exp5_gain_vs_theta.png"))
     else
         @warn "missing $exp5_path; skipping the Exp 5 figures"
     end

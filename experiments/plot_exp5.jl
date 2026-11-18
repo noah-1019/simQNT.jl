@@ -7,6 +7,7 @@ using Statistics
 using CSV
 using DataFrames
 using CairoMakie
+using simQNT
 include("plot_scaling.jl")      # common.jl, plot_style.jl, FAMILY_TITLES, _xaxis, _GRID_SIZE
 
 const NAIVE_LABELS = (("seed_uniform", "Out-and-back, uniform", :solid, :circle),
@@ -88,27 +89,46 @@ function plot_exp5_lowtheta(df::DataFrame; design = "single_pass", save_path::Un
     return fig
 end
 
-# Bound ratio of single pass versus the mean theta of the draws, at the grid point nearest N = 16, bit flip.
+# Bound ratio of single pass versus the mean theta of the draws, at the grid point nearest N = 16, bit flip (Fig. 8). With the sweep of the
+# noise scale (exp5_gain_sweep.csv, 18 Nov) each family is a line over 20 scales; with exp5_gain.csv only the three ranges of Exp 5.
+# References: dashed 0.162 / theta-bar (the low-noise law); thin solid the exact law for a common theta, H(n* l) / H(l) with the integer
+# optimum n* = simQNT.best_length(q) and the paper's H(u) = u^2 / (e^{2u} - 1) (a ratio of H values, the same in simQNT's convention).
+_Hpaper(u) = u^2 / expm1(2u)
+function exp5_common_theta_law(θs)
+    return [(q = 1 - 2θ; ℓ = -log(q); n = simQNT.best_length(q); _Hpaper(n * ℓ) / _Hpaper(ℓ)) for θ in θs]
+end
+
+function exp5_sweep_ratios(df::DataFrame)
+    g = df[df.design .∈ Ref(("optimal", "single_pass")), :]
+    opt = rename(g[g.design .== "optimal", [:family, :N, :r, :scale, :crb_a, :theta_mean]], :crb_a => :opt)
+    sp = g[g.design .== "single_pass", [:family, :N, :r, :scale, :crb_a]]
+    j = innerjoin(sp, opt; on = [:family, :N, :r, :scale])
+    return combine(groupby(j, [:family, :N, :scale]), [:crb_a, :opt] => ((a, b) -> mean(a) / mean(b)) => :ratio,
+                   :theta_mean => mean => :theta_mean, nrow => :n)
+end
+
 function plot_exp5_vs_theta(df::DataFrame; save_path::Union{Nothing,AbstractString} = nothing)
-    rt = exp5_ratios(df[df.noise .== "BitFlip", :], :crb_a)
-    rt = rt[rt.design .== "single_pass", :]
+    sweep = hasproperty(df, :scale)
+    rt = sweep ? exp5_sweep_ratios(df) : (r = exp5_ratios(df[df.noise .== "BitFlip", :], :crb_a); r[r.design .== "single_pass", :])
     fig = Figure(size = (PAPER_WIDTH * 0.62, 250))
     ax = Axis(fig[1, 1]; xlabel = L"\bar\theta", ylabel = "Bound, single pass / optimal", xscale = log10, yscale = log10)
-    θs = 10 .^ range(-3.4, -0.4, length = 50)
+    θs = 10 .^ range(-3.4, log10(0.2), length = 2000)
     lines!(ax, θs, 0.162 ./ θs; color = COLOR_REF, linestyle = :dash, linewidth = 1.0)
-    # every family at the grid point nearest N = 16 lies on the same curve, so one color and a two-entry legend
+    lines!(ax, θs, exp5_common_theta_law(θs); color = COLOR_REF, linewidth = 0.6)
+    # every family at the grid point nearest N = 16 lies on the same curve, so one color
     for family in FAMILIES
         d = rt[rt.family .== String(family), :]
         isempty(d) && continue
         N16 = d.N[argmin(abs.(d.N .- 16))]
         s = sort(d[d.N .== N16, :], :theta_mean)
-        lines!(ax, s.theta_mean, s.ratio; color = COLOR_BITFLIP, linewidth = 0.8)
-        scatter!(ax, s.theta_mean, s.ratio; color = COLOR_BITFLIP, markersize = 4.0)
+        lines!(ax, s.theta_mean, s.ratio; color = (COLOR_BITFLIP, 0.7), linewidth = 0.8)
+        scatter!(ax, s.theta_mean, s.ratio; color = COLOR_BITFLIP, markersize = 3.0)
     end
-    entries = Any[[LineElement(color = COLOR_BITFLIP), MarkerElement(color = COLOR_BITFLIP, marker = :circle, markersize = 4.0)],
-                  LineElement(color = COLOR_REF, linestyle = :dash)]
-    labels = Any["Single pass / optimal (all six families, N near 16)", L"0.162 / \bar\theta"]
-    ax.xticks = log_ticks(θs[[1, end]]); ax.yticks = log_ticks([1.0, 1e3])
+    entries = Any[[LineElement(color = COLOR_BITFLIP), MarkerElement(color = COLOR_BITFLIP, marker = :circle, markersize = 3.0)],
+                  LineElement(color = COLOR_REF, linestyle = :dash), LineElement(color = COLOR_REF, linewidth = 0.6)]
+    labels = Any["Single pass / optimal (six families, N near 16, 10 draws)", L"0.162 / \bar\theta",
+                 L"Exact for a common $\theta$: $H(n^\star\ell)/H(\ell)$"]
+    ax.xticks = ([0.001, 0.01, 0.1], ["0.001", "0.01", "0.1"]); ax.yticks = log_ticks([1.0, 1e3]; plain = true)
     Legend(fig[2, 1], entries, labels; orientation = :vertical, tellheight = true, tellwidth = false)
     save_paper_figure(fig, save_path)
     return fig

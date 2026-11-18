@@ -198,7 +198,9 @@ function new_numbers(dir::AbstractString = PN_RESULTS)
         end
     end
     # Exp 9: the constants and the budget
-    c = _read("exp9_constants.csv"; dir); nz = _read("exp9_noise.csv"; dir)
+    # 18 Nov: the constants come from the dense run of Fig. 5 (36 + 5 values of theta) when it exists; the 10-point exp9_constants.csv is kept
+    c = isfile(joinpath(dir, "exp9_constants_dense.csv")) ? _read("exp9_constants_dense.csv"; dir) : _read("exp9_constants.csv"; dir)
+    nz = _read("exp9_noise.csv"; dir)
     if c !== nothing
         add!(n, "pZeroMaxAbsZ", maximum(abs.(c.z))); add!(n, "pZeroInsideCi", count(c.in_ci); d = 0); add!(n, "pZeroPoints", nrow(c); d = 0)
         add!(n, "pZeroDistLowTheta", abs(c[(c.noise .== "BitFlip") .& (c.theta .== 0.001), :dist_pred][1]); d = 6)
