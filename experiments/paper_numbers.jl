@@ -178,7 +178,8 @@ function new_numbers(dir::AbstractString = PN_RESULTS)
         add!(n, "propSixRows", nrow(sh); d = 0); add!(n, "propSixViolations", count(.!sh.bound_pass); d = 0)
     end
     # Exp 7b: the two-stage protocol, shield, budget 20000: MSE ratio to the oracle at f = 0.1 and 0.2 over the cells
-    t = _read("exp7b_two_stage.csv"; dir)
+    # 18 Nov: the v0.5.1 rerun with the fixed seeds (run_exp7b_v051.jl) when it exists; the original exp7b_two_stage.csv is kept
+    t = isfile(joinpath(dir, "exp7b_two_stage_v051.csv")) ? _read("exp7b_two_stage_v051.csv"; dir) : _read("exp7b_two_stage.csv"; dir)
     if t !== nothing
         hasproperty(t, :status) || (t.status = fill("ok", nrow(t)))                  # files written before the `status` column existed
         t = t[(t.routing .== "HadamardShield") .& (t.T .== 20_000) .& (coalesce.(t.status, "ok") .== "ok") .& isfinite.(t.mse_total), :]

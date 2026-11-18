@@ -206,10 +206,12 @@ end
 
 function run_exp7b(; cells = EXP7_CELLS, noises = (BitFlip(), Depolarizing()), R_θ::Integer = 10, reps::Integer = 30,
                      Ts = TS_BUDGETS, fs = TS_FRACTIONS, path::AbstractString = EXP7B_PATH, verbose::Bool = true,
-                     first_stage::Symbol = :out_and_back)
+                     first_stage::Symbol = :out_and_back, rs = 1:R_θ)
+    # `rs` (18 Nov) picks the draws, so one cell can be split over processes writing separate files (merge_exp7b drops duplicates;
+    # every simulation is seeded from its row key, so the split does not change any number)
     LinearAlgebra.BLAS.set_num_threads(1)
     withcsv(path; key = (:family, :N, :noise, :r, :rep, :T, :f, :protocol)) do push_row!, done
-        for (family, N) in cells, noise in noises, r in 1:R_θ
+        for (family, N) in cells, noise in noises, r in rs
             noise_tag = String(_noise_tag(noise))
             edges, terminals, θ = draw(family, N, r)
             net = network(edges, terminals, θ, noise)

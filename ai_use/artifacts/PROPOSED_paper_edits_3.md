@@ -111,3 +111,80 @@ random dense bit flip 1.00 (1.02) -> 1.00 (1.01); random dense depolarizing 0.94
 Why: with 30 draws the random sparse depolarizing slope is 1.09 (1.095), no longer within 0.07 of 1; the hand-typed 1.27 is the old
 M_emp slope (1.255 with 10 draws, 1.225 with 30). The bit-flip sentence (line 26, "between 1.00 and 1.07 on all six") still holds
 (1.004 to 1.065).
+
+---
+
+## 4b. Fig. 13, the two-stage protocol (`unknown.tex`, `appendix_verify.tex`)
+
+Source: `simQNT.jl/experiments/results/exp7b_two_stage_v051.csv` (Exp 7b rerun with simQNT v0.5.1, both estimator starts, the fixed
+seeds; 145,800 rows). Shielded bit-flip cells: 10 draws x 30 repetitions, both first stages, as before. Euler depolarizing cells
+(N <= 17): now 10 draws x 30 repetitions (were 5 x 10). Hand-typed numbers below: `simQNT.jl/experiments/results/exp7b_v051_summary.txt`
+(written by `experiments/summarize_exp7b.jl`, which reproduces every old number from the old file, except "3612", where the old file has
+3600 second-stage designs). The `\twoStage*` macros are regenerated in `generated/numbers.tex`.
+
+Note: \twoStageIsolatedRatioTenthMin{} and \twoStageIsolatedRatioFifthMin{} are now 0.99 and 0.97 (below 1: an MSE slightly below the
+oracle's on one network, within the standard error). "between 0.99 and 1.3 times the oracle's" reads oddly; consider "at most
+\twoStageIsolatedRatioTenthMax{} times the oracle's at f = 0.1 and at most \twoStageIsolatedRatioFifthMax{} times at f = 0.2".
+
+**Caption of `fig:exp7b`, old (end):**
+> Bottom: depolarizing under Euler routing ($N\leq17$, 5 draws, 10 repetitions).
+
+**new:**
+> Bottom: depolarizing under Euler routing ($N\leq17$, 10 draws, 30 repetitions).
+
+**`unknown.tex` line 72, old (optional, see the note above):**
+> the MSE is between \twoStageIsolatedRatioTenthMin{} and \twoStageIsolatedRatioTenthMax{} times the oracle's at $f=0.1$ and between \twoStageIsolatedRatioFifthMin{} and \twoStageIsolatedRatioFifthMax{} times at $f=0.2$, on every family.
+
+**new:**
+> the MSE is at most \twoStageIsolatedRatioTenthMax{} times the oracle's at $f=0.1$ and at most \twoStageIsolatedRatioFifthMax{} times at $f=0.2$, on every family.
+
+(Same line, "at $f=0.02$ and $N=64$ ... still ten times worse": holds, 9.4 to 10.4.)
+
+**`unknown.tex` line 78, old:**
+> costs 1.33 to 1.42 times the oracle's MSE. A single design computed at a \emph{flat guess} of $\theta_i=0.175$ for every channel, the middle of our range, costs 1.31 to 1.41 times.
+
+**new:**
+> costs 1.18 to 1.45 times the oracle's MSE. A single design computed at a \emph{flat guess} of $\theta_i=0.175$ for every channel, the middle of our range, costs 1.26 to 1.45 times.
+
+("The two-stage protocol with $f$ between 0.1 and 0.2 improves on both" still holds: at f = 0.1 and at f = 0.2 the isolated two-stage
+MSE is below both baselines on all 10 networks.)
+
+**`unknown.tex` line 85, old:**
+> about the same as the factor of 1.21 to 1.33 in our standard range.
+
+**new:**
+> about the same as the factor of 1.22 to 1.38 in our standard range.
+
+(This is the flat-guess MSE over the isolated two-stage MSE at f = 0.2 in the standard range, from Exp 7b. The low-noise numbers in the
+same paragraph are from Exp 7c, which was already v0.5.1, and do not change.)
+
+**`unknown.tex` line 88, old:**
+> On depolarizing networks of up to 17 channels the median efficiency at $20\,000$ runs is 0.07, 0.69 and 0.83 at $f=0.02$, 0.1 and 0.2, and at $f=0.2$ the MSE is still up to 2.0 times the oracle's (Appendix~\ref{app:verify}).
+
+**new:**
+> On depolarizing networks of up to 17 channels the median efficiency at $20\,000$ runs is 0.09, 0.69 and 0.85 at $f=0.02$, 0.1 and 0.2, and at $f=0.2$ the MSE is still up to 2.9 times the oracle's (Appendix~\ref{app:verify}).
+
+**`appendix_verify.tex` line 9, old (last sentence about the two starts):**
+> The simulations of Section~\ref{sec:unknown} were not rerun and use the weighted start alone (\simqnt{} v0.5.0).
+
+**new:**
+> The simulations of Section~\ref{sec:wrong} were not rerun and use the weighted start alone (\simqnt{} v0.5.0). Those of Section~\ref{sec:twostage} were rerun in full with both starts (\simqnt{} v0.5.1).
+
+**`appendix_verify.tex` line 25, old:**
+> Spending the whole budget on out-and-back probes, with no second stage, costs 1.4 to 15 times the oracle's MSE, and 150 to 260 times on the path.
+
+**new:**
+> Spending the whole budget on out-and-back probes, with no second stage, costs 1.3 to 15 times the oracle's MSE, and 140 to 250 times on the path.
+
+(Bound: "Every run satisfies the two-stage bound": holds, 0 violations in 72,000 shielded two-stage runs; the margins are the macros.)
+
+**`appendix_verify.tex` line 27, old:**
+> and a single column generation run then took up to 8 minutes at $N\approx16$ and was impractical at $N=64$. We therefore ran depolarizing networks only up to $N=17$, with 5 draws and 10 repetitions. The MSE is within two standard errors of the oracle's at $f=0.1$ on the star and the paths and at $f=0.2$ on the complete binary tree, but it is still 1.25 and 2.0 times the oracle's at $f=0.2$ on the 17-channel dumbbell and the 16-channel random sparse graph. Two of the 3612 second-stage designs could not be computed, because the information matrix at the clipped estimate was too ill-conditioned, and are left out.
+
+**new:**
+> and a single column generation run then took up to 5 minutes at $N\approx16$ and was impractical at $N=64$. We therefore ran depolarizing networks only up to $N=17$, with 10 draws and 30 repetitions. The MSE is within two standard errors of the oracle's at $f=0.1$ on the star and the 15-channel path, but at $f=0.2$ it is still 1.19, 1.44 and 1.46 times the oracle's on the 17-channel dumbbell, the 16-channel random sparse graph and the complete binary tree, and 2.9 times on the 7-channel path, where the flat guess (1.5 times) does better at every $f$. Three of the 21\,600 second-stage designs could not be computed, because the information matrix at the clipped estimate was too ill-conditioned, and are left out.
+
+Why: with 5 x 10 the 7-channel path looked fine (1.19 +- 0.83 at f = 0.2); with 10 x 30 it is 2.90 +- 0.30, and the tree at f = 0.2 is
+1.46 +- 0.11, no longer within two standard errors. Longest design: 276 s (path, N = 15; the other Euler cells up to 239 s, the star 15 s).
+The old "8 minutes" came from the v0.5.0 run; its design times were likely inflated by the machine sleeping or swapping. "21 600" counts
+all budgets and fractions, as "3612" did (the old file has 3600). Optional: the "8 minutes" can simply become "several minutes".

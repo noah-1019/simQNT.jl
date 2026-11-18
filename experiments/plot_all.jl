@@ -94,7 +94,9 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
     else
         @warn "missing $exp7_path; skipping the Exp 7 figure"
     end
-    exp7b_path = joinpath(results_dir, "exp7b_two_stage.csv")
+    # the v0.5.1 rerun with the fixed seeds (run_exp7b_v051.jl, 18 Nov) when it exists; the original exp7b_two_stage.csv is kept
+    exp7b_v051 = joinpath(results_dir, "exp7b_two_stage_v051.csv")
+    exp7b_path = isfile(exp7b_v051) ? exp7b_v051 : joinpath(results_dir, "exp7b_two_stage.csv")
     isfile(exp7b_path) ? plot_exp7b(CSV.read(exp7b_path, DataFrame); save_path = joinpath(results_dir, "exp7b_two_stage.png")) :
                          @warn "missing $exp7b_path; skipping the Exp 7b figure"
     return nothing
