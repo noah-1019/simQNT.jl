@@ -35,6 +35,9 @@ pinned to one thread). With the register simulation backend threads were GC-boun
 count periods when the machine sleeps) is recorded with `status = :timeout`; an exception as `status = :failed`. If any draw of an `N` is not good, no
 larger `N` is attempted for that `(family, noise)` line.
 
+`rs` (default `1:R_θ`) picks the draws, e.g. `rs = 11:40` to add draws to an existing study (18 Nov). `R_mse = 0` skips the
+MSE simulation (designs and bounds only; the MSE columns are NaN).
+
 Resumable: appends to `path` (key = `(:family, :N, :r, :noise, :criterion)`), skipping
 cells already present -- including, on restart, entire `(family, noise)` lines already
 known (from earlier rows in the file) to have timed out or failed at some `N`. Returns
@@ -45,7 +48,7 @@ function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFl
                       M::Integer = 20_000, θrange::Tuple{<:Real,<:Real} = (0.05, 0.3),
                       design_time_limit::Real = 300.0,
                       path::AbstractString = joinpath(@__DIR__, "results", "scaling.csv"),
-                      overwrite::Bool = false, verbose::Bool = true)
+                      overwrite::Bool = false, verbose::Bool = true, rs = 1:R_θ)
     LinearAlgebra.BLAS.set_num_threads(1)
     dead = Set{Tuple{String,String,String}}()   # (family, noise, routing) triples already known (from a prior run) to be stuck
     if !overwrite && isfile(path)
@@ -64,7 +67,7 @@ function run_scaling(; families = ALL_FAMILIES, N_grid = N_GRID, noises = (BitFl
             grid = sort(N_grid[family])
             for N in grid
                 bad = Threads.Atomic{Bool}(false)
-                Threads.@threads :dynamic for r in 1:R_θ
+                Threads.@threads :dynamic for r in collect(rs)
                     edges, terminals, θ = draw(family, N, r; θrange, grid = N_grid[family])
                     net = network(edges, terminals, θ, noise, routing)
                     for criterion in (family in IID_FAMILIES ? iid_criteria : criteria)

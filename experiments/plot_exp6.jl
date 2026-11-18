@@ -79,3 +79,78 @@ function plot_exp6(euler::DataFrame, shield::DataFrame, depol::Union{Nothing,Dat
     save_paper_figure(fig, save_path)
     return fig
 end
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Fig. 11 on 40 draws (18 Nov): exp6_routing_draws40_{bitflip,depol}.csv. The point is the routing factor as the RATIO OF MEANS over the
+# draws (the statistic of the \routingFactor* and \shieldGain* macros); the band is a 95% bootstrap interval of that ratio over draws
+# (2000 resamples, seeded from the family, N and noise names), i.e. how well the mean is known, not how much networks differ.
+using Random
+
+function _boot_ratio(num::AbstractVector, den::AbstractVector, seed_key; B::Integer = 2000)
+    rng = Xoshiro(hash(seed_key) % UInt32)
+    n = length(num)
+    v = Vector{Float64}(undef, B)
+    for b in 1:B
+        idx = rand(rng, 1:n, n)
+        v[b] = sum(@view num[idx]) / sum(@view den[idx])
+    end
+    sort!(v)
+    return v[max(1, round(Int, 0.025B))], v[min(B, round(Int, 0.975B))]
+end
+
+# one row per (family, N): ratio of means, its 95% bootstrap interval, the number of draws, and the share of draws that solved
+function exp6_draws40_points(bit::DataFrame, dep::DataFrame)
+    good = ("optimal", "closed_form", "optimal_inaccurate")
+    sh = bit[(bit.routing .== "HadamardShield") .& (bit.status .∈ Ref(good)), [:family, :N, :r, :value]]
+    eu = bit[(bit.routing .== "EulerTrail"), [:family, :N, :r, :value, :status]]
+    jb = innerjoin(rename(eu, :value => :num), rename(sh, :value => :den); on = [:family, :N, :r])
+    jb.ok = jb.status .== "optimal"
+    dg = select(dep, :family, :N, :r, :value => :num, :A_free => :den, :status)
+    dg.ok = (dg.status .∈ Ref(good)) .& isfinite.(dg.num)
+    rows = NamedTuple[]
+    for (noise, j) in (("BitFlip", jb), ("Depolarizing", dg)), ((fam, N), g) in pairs(groupby(j, [:family, :N]))
+        o = g[g.ok, :]
+        isempty(o) && continue
+        lo, hi = _boot_ratio(o.num, o.den, (fam, N, noise, :boot40))
+        push!(rows, (family = fam, N = N, noise = noise, ratio = sum(o.num) / sum(o.den), lo = lo, hi = hi, n = nrow(o), share = nrow(o) / nrow(g)))
+    end
+    return sort!(DataFrame(rows), [:noise, :family, :N])
+end
+
+function plot_exp6_draws40(bit::DataFrame, dep::DataFrame; save_path::Union{Nothing,AbstractString} = nothing)
+    pts = exp6_draws40_points(bit, dep)
+    fig = Figure(size = _GRID_SIZE)
+    for (i, family) in enumerate(FAMILIES)
+        row, col = divrem(i - 1, 3) .+ (1, 1)
+        d = pts[pts.family .== String(family), :]
+        ax = Axis(fig[row, col]; xlabel = L"N", ylabel = "Routing factor", yscale = log10,
+                  title = FAMILY_TITLES[family], _xaxis(family, isempty(d) ? [2, 64] : d.N)...)
+        outer_labels!(ax, row, col, 2)
+        hlines!(ax, [1.0]; color = COLOR_REF, linestyle = :dash, linewidth = 0.8)
+        plotted = [1.0]
+        for (noise_tag, _, color, marker) in NOISE_STYLE
+            s = sort(d[d.noise .== noise_tag, :], :N)
+            isempty(s) && continue
+            full = s.share .>= 0.5
+            band!(ax, s.N, s.lo, s.hi; color = (color, 0.2))
+            lines!(ax, s.N, s.ratio; color)
+            scatter!(ax, s.N[full], s.ratio[full]; color, marker)
+            any(.!full) && scatter!(ax, s.N[.!full], s.ratio[.!full]; color = :white, strokecolor = color, strokewidth = 0.8, marker)
+            append!(plotted, s.lo, s.hi, s.ratio)
+        end
+        lo, hi = extrema(plotted)
+        if hi / lo < 1.6
+            t = collect(range(ceil(lo * 10) / 10, floor(hi * 10) / 10; step = 0.1))
+            length(t) < 2 && (t = collect(range(ceil(lo * 20) / 20, floor(hi * 20) / 20; step = 0.05)))
+            ax.yticks = (t, [string(round(x, digits = 2)) for x in t])
+        else
+            ax.yticks = log_ticks(plotted; plain = true)
+        end
+    end
+    Legend(fig[3, 1:3],
+           vcat([noise_legend_entry(c, m) for (_, _, c, m) in NOISE_STYLE], [PolyElement(color = (COLOR_REF, 0.25)), LineElement(color = COLOR_REF, linestyle = :dash, linewidth = 0.8)]),
+           vcat(Any[l for (_, l, _, _) in NOISE_STYLE], Any["95% interval of the mean (40 draws)", "Ratio of 1"]);
+           orientation = :horizontal, tellheight = true, tellwidth = false)
+    save_paper_figure(fig, save_path)
+    return fig
+end

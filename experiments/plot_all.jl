@@ -36,7 +36,11 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
                       save_path_D = joinpath(results_dir, "exp3_mse_D.png"))
         plot_exp3_ratio(df; save_path_A = joinpath(results_dir, "exp3_ratio_A.png"),
                             save_path_D = joinpath(results_dir, "exp3_ratio_D.png"))
-        plot_exp4(df; save_path = joinpath(results_dir, "exp4_probes_required.png"),
+        # Fig. 10 only: the random families on 30 draws (draws 11-30 from run_exp4_random30.jl, 18 Nov); every other figure stays on
+        # the 10 draws of scaling.csv
+        r30_path = joinpath(results_dir, "scaling_random_draws30.csv")
+        df4 = isfile(r30_path) ? vcat(df, CSV.read(r30_path, DataFrame); cols = :union) : df
+        plot_exp4(df4; save_path = joinpath(results_dir, "exp4_probes_required.png"),
                       check_path = joinpath(results_dir, "exp4_mse_vs_M_check.csv"),
                       slopes_path = joinpath(results_dir, "exp4_slopes.csv"))
         if any(in(String.(IID_FAMILIES)), df.family)
@@ -46,7 +50,12 @@ function plot_all(results_dir::AbstractString = joinpath(@__DIR__, "results"))
         if isfile(exp6_path)
             depol_path = joinpath(@__DIR__, "..", "..", "QNT_paper", "verification", "outputs", "routing_factor_depol_by_N.csv")
             depol = isfile(depol_path) ? CSV.read(depol_path, DataFrame) : (@warn("missing $depol_path; plotting bit flip only in the Exp 6 figure"); nothing)
-            plot_exp6(CSV.read(exp6_path, DataFrame), df, depol; save_path = joinpath(results_dir, "exp6_shield_gain.png"))
+            b40, d40 = joinpath(results_dir, "exp6_routing_draws40_bitflip.csv"), joinpath(results_dir, "exp6_routing_draws40_depol.csv")
+            if isfile(b40) && isfile(d40)                       # 18 Nov: the routing study on 40 draws
+                plot_exp6_draws40(CSV.read(b40, DataFrame), CSV.read(d40, DataFrame); save_path = joinpath(results_dir, "exp6_shield_gain.png"))
+            else
+                plot_exp6(CSV.read(exp6_path, DataFrame), df, depol; save_path = joinpath(results_dir, "exp6_shield_gain.png"))
+            end
         else
             @warn "missing $exp6_path; skipping the Exp 6 figure"
         end

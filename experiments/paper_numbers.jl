@@ -301,6 +301,8 @@ _fam_title(f) = Dict("star" => "Star", "dumbbell" => "Dumbbell", "random_sparse"
 function table_bodies(dir::AbstractString, outdir::AbstractString)
     # Table of slopes and of the depolarizing / bit-flip ratio at the largest N (the paper's tab:exp12)
     cur = Dict(scaling_numbers(joinpath(dir, "scaling.csv")))
+    r40 = routing_draws40(dir)
+    r40 === nothing || merge!(cur, r40.nums)                          # ratio, noise and routing columns of tab:exp12 from the 40 draws
     d = CSV.read(joinpath(dir, "scaling.csv"), DataFrame)
     rows = String[]
     for f in PN_FAMILIES
@@ -310,7 +312,9 @@ function table_bodies(dir::AbstractString, outdir::AbstractString)
                              fmt(cur["ratioA" * _camel(f)]), fmt(cur["noiseFactor" * _camel(f)]), fmt(cur["routingFactor" * _camel(f)])))
     end
     write_table(joinpath(outdir, "table_exp12.tex"), rows)
-    # Budget slopes (tab:exp4): M_crb, with M_emp from exp4_slopes.csv in parentheses
+    # Budget slopes (tab:exp4): M_crb, with M_emp from exp4_slopes.csv in parentheses. exp4_slopes.csv is written by plot_exp4; since
+    # 18 Nov it is fed scaling.csv plus scaling_random_draws30.csv (plot_all.jl), so the random sparse and random dense rows of this table
+    # use 30 draws and the other families 10.
     sl = joinpath(dir, "exp4_slopes.csv")
     if isfile(sl)
         s = CSV.read(sl, DataFrame)
@@ -356,8 +360,63 @@ function table_bodies(dir::AbstractString, outdir::AbstractString)
                 push!(rows, @sprintf("%s & %d & %s & %d & %s & %d \\\\", _fam_title(f), N, fmt(mean(jn.value_e) / mean(jn.value_s)), nrow(jn), dfac, nrow(dn)))
             end
         end
-        write_table(joinpath(outdir, "table_exp6.tex"), rows)
+        write_table(joinpath(outdir, "table_exp6.tex"), r40 === nothing ? rows : r40.table_exp6)
     end
+end
+
+# --- The routing study on 40 draws (18 Nov, Fig. 11) ------------------------------------------------------------------------------
+# SPLIT OF THE SCALING STUDY BETWEEN 10 AND 40 DRAWS. When results/exp6_routing_draws40_{bitflip,depol}.csv exist, these numbers come from
+# the 40 draws (r = 1-40, designs only): the routing factors (\routingFactor*), the noise factors (\noiseFactor*), the depolarizing / bit
+# flip ratio (\ratioA*, which is their product on the same draws, so it moves with them), the bit-flip routing factors (\shieldGain*,
+# \shieldGainRandomGraphsMin/Max), Table tab:exp6, and the ratio, noise and routing columns of Table tab:exp12. EVERY OTHER number of the
+# scaling study (slopes, budgets, MSE / CRB, rounding, the slope columns of tab:exp12) stays on the original 10 draws of scaling.csv and
+# their simulated MSEs. Statistic: ratio of means over the draws where both A values exist (good status), at the same N as before.
+function routing_draws40(dir::AbstractString)
+    pb, pd = joinpath(dir, "exp6_routing_draws40_bitflip.csv"), joinpath(dir, "exp6_routing_draws40_depol.csv")
+    (isfile(pb) && isfile(pd)) || return nothing
+    b = CSV.read(pb, DataFrame); d = CSV.read(pd, DataFrame)
+    sh = b[(b.routing .== "HadamardShield") .& (b.status .∈ Ref(PN_OK)), [:family, :N, :r, :value]]
+    eu = b[(b.routing .== "EulerTrail") .& (b.status .== "optimal"), [:family, :N, :r, :value]]
+    dg = d[(d.status .∈ Ref(PN_OK)) .& isfinite.(d.value), [:family, :N, :r, :value, :A_free]]
+    nums = Dict{String,Float64}()
+    for f in PN_FAMILIES
+        fs = sh[sh.family .== String(f), :]; isempty(fs) && continue
+        N = maximum(fs.N)                                               # the largest N of the bit-flip A rows, as scaling_numbers
+        j = innerjoin(rename(fs[fs.N .== N, [:r, :value]], :value => :vb), rename(dg[(dg.family .== String(f)) .& (dg.N .== N), [:r, :value, :A_free]], :value => :vd); on = :r)
+        if !isempty(j)
+            nums["ratioA" * _camel(f)] = mean(j.vd) / mean(j.vb)
+            nums["noiseFactor" * _camel(f)] = mean(j.A_free) / mean(j.vb)
+            nums["routingFactor" * _camel(f)] = mean(j.vd) / mean(j.A_free)
+        end
+        je = innerjoin(rename(eu[eu.family .== String(f), :], :value => :ve), rename(fs, :value => :vs); on = [:family, :N, :r])
+        isempty(je) || (jn = je[je.N .== maximum(je.N), :]; nums["shieldGain" * _camel(f)] = mean(jn.ve) / mean(jn.vs))
+    end
+    je = innerjoin(rename(eu, :value => :ve), rename(sh, :value => :vs); on = [:family, :N, :r])
+    jr = je[je.family .∈ Ref(("random_sparse", "random_dense")), :]
+    rm = [mean(g.ve) / mean(g.vs) for (_, g) in pairs(groupby(jr, [:family, :N]))]
+    isempty(rm) || (nums["shieldGainRandomGraphsMin"] = minimum(rm); nums["shieldGainRandomGraphsMax"] = maximum(rm))
+    # Table tab:exp6 at the mid N and the largest N of the bit-flip Euler rows
+    rows = String[]
+    for f in PN_FAMILIES
+        jf = je[je.family .== String(f), :]; isempty(jf) && continue
+        Ns = sort(unique(jf.N)); pick = unique([Ns[max(1, length(Ns) ÷ 2)], last(Ns)])
+        for N in pick
+            jn = jf[jf.N .== N, :]
+            dn = dg[(dg.family .== String(f)) .& (dg.N .== N), :]
+            push!(rows, @sprintf("%s & %d & %s & %d & %s & %d \\\\", _fam_title(f), N, fmt(mean(jn.ve) / mean(jn.vs)), nrow(jn),
+                                 isempty(dn) ? "--" : fmt(mean(dn.value) / mean(dn.A_free)), nrow(dn)))
+        end
+    end
+    return (nums = nums, table_exp6 = rows)
+end
+
+# replace, in place, the values of the numbers that the 40 draws provide (the names and their order stay)
+function apply_draws40!(n::Numbers, r40)
+    r40 === nothing && return n
+    for (k, (name, v, d)) in enumerate(n.items)
+        haskey(r40.nums, name) && (n.items[k] = (name, r40.nums[name], d))
+    end
+    return n
 end
 
 """
@@ -381,6 +440,7 @@ function paper_numbers(; dir::AbstractString = PN_RESULTS)
         add!(n, name, v; d = occursin("Prefactor", name) || occursin("budgetPerChannel", name) ? 0 : occursin("roundingEff", name) ? 4 : 2)
     end
     append!(n.items, new_numbers(dir).items)
+    apply_draws40!(n, routing_draws40(dir))                         # the routing study on 40 draws, see routing_draws40
     write_numbers_tex(joinpath(outdir, "numbers.tex"), n.items)
     table_bodies(dir, outdir)
     ch = changed_vs_v04(dir)
