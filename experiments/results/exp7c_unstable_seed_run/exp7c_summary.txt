@@ -1,0 +1,58 @@
+wrote /Users/noahplant/Desktop/QNT/QNT_optimization/simQNT.jl/experiments/results/exp7c_summary.csv (280 rows)
+
+At f = 0.1 (budget 20,000): MSE / oracle MSE over the 10 networks, min to max (and median)
+range 0.05-0.3:
+   flat guess                                   1.31 to 1.41 (median 1.37)
+   uninformed isolated first stage (f = 1)      1.33 to 1.42 (median 1.40)
+   two-stage two_stage_isolated         1.02 to 1.32 (median 1.13);  flat guess / two-stage: 1.04 to 1.33 (median 1.19);  two-stage beats the flat guess on 10 of 10 networks;  clipped channels: 1.8% (mean)
+range 0.005-0.03:
+   flat guess                                   1.14 to 1.37 (median 1.30)
+   uninformed isolated first stage (f = 1)      4.39 to 4.84 (median 4.71)
+   uninformed long isolated (f = 1)             1.12 to 1.30 (median 1.23)
+   two-stage two_stage_isolated         1.72 to 15.76 (median 5.18);  flat guess / two-stage: 0.08 to 0.66 (median 0.24);  two-stage beats the flat guess on 0 of 10 networks;  clipped channels: 17.0% (mean)
+   two-stage two_stage_isolated_long    0.98 to 1.52 (median 1.09);  flat guess / two-stage: 0.89 to 1.25 (median 1.14);  two-stage beats the flat guess on 6 of 10 networks;  clipped channels: 0.1% (mean)
+range 0.0005-0.003:
+   flat guess                                   1.20 to 1.40 (median 1.33)
+   uninformed isolated first stage (f = 1)      41.77 to 50.58 (median 44.86)
+   uninformed long isolated (f = 1)             1.14 to 1.38 (median 1.25)
+   two-stage two_stage_isolated         46.08 to 146.15 (median 120.99);  flat guess / two-stage: 0.01 to 0.03 (median 0.01);  two-stage beats the flat guess on 0 of 10 networks;  clipped channels: 72.6% (mean)
+   two-stage two_stage_isolated_long    1.02 to 1.90 (median 1.12);  flat guess / two-stage: 0.70 to 1.22 (median 1.18);  two-stage beats the flat guess on 6 of 10 networks;  clipped channels: 0.1% (mean)
+
+Clipped first-stage channels (fraction of channels, mean over networks), by f
+0.05-0.3      two_stage_isolated        f=0.02: 18.5% (max 40.0%)   f=0.05: 5.5% (max 12.1%)   f=0.10: 1.8% (max 4.2%)   f=0.20: 0.6% (max 1.5%)
+0.005-0.03    two_stage_isolated        f=0.02: 55.9% (max 81.1%)   f=0.05: 32.5% (max 60.0%)   f=0.10: 17.0% (max 36.9%)   f=0.20: 6.9% (max 16.7%)
+0.005-0.03    two_stage_isolated_long   f=0.02: 8.6% (max 21.1%)   f=0.05: 1.3% (max 3.4%)   f=0.10: 0.1% (max 0.4%)   f=0.20: 0.0% (max 0.0%)
+0.0005-0.003  two_stage_isolated        f=0.02: 92.8% (max 98.0%)   f=0.05: 84.2% (max 94.8%)   f=0.10: 72.6% (max 89.9%)   f=0.20: 56.3% (max 81.0%)
+0.0005-0.003  two_stage_isolated_long   f=0.02: 8.7% (max 20.8%)   f=0.05: 1.4% (max 3.7%)   f=0.10: 0.1% (max 0.4%)   f=0.20: 0.0% (max 0.0%)
+
+Per family at f = 0.1 (two-stage / oracle MSE; first the n = 2 variant, then the long variant; flat guess in brackets)
+   0.05-0.3     dumbbell       N=17   n=2:   1.02   long:    NaN   [flat 1.31]   f=1 n=2: 1.34  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     dumbbell       N=65   n=2:   1.32   long:    NaN   [flat 1.41]   f=1 n=2: 1.42  f=1 long: NaN   clip(n=2) 4%
+   0.05-0.3     path           N= 7   n=2:   1.09   long:    NaN   [flat 1.33]   f=1 n=2: 1.42  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     path           N=15   n=2:   1.18   long:    NaN   [flat 1.37]   f=1 n=2: 1.39  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     random_sparse  N=16   n=2:   1.02   long:    NaN   [flat 1.35]   f=1 n=2: 1.33  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     random_sparse  N=64   n=2:   1.30   long:    NaN   [flat 1.37]   f=1 n=2: 1.38  f=1 long: NaN   clip(n=2) 4%
+   0.05-0.3     star           N=16   n=2:   1.03   long:    NaN   [flat 1.35]   f=1 n=2: 1.36  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     star           N=64   n=2:   1.32   long:    NaN   [flat 1.38]   f=1 n=2: 1.40  f=1 long: NaN   clip(n=2) 4%
+   0.05-0.3     tree           N=16   n=2:   1.08   long:    NaN   [flat 1.39]   f=1 n=2: 1.40  f=1 long: NaN   clip(n=2) 0%
+   0.05-0.3     tree           N=64   n=2:   1.31   long:    NaN   [flat 1.40]   f=1 n=2: 1.42  f=1 long: NaN   clip(n=2) 4%
+   0.005-0.03   dumbbell       N=17   n=2:   5.01   long:   1.10   [flat 1.25]   f=1 n=2: 4.84  f=1 long: 1.22   clip(n=2) 6%
+   0.005-0.03   dumbbell       N=65   n=2:  15.68   long:   1.52   [flat 1.37]   f=1 n=2: 4.76  f=1 long: 1.30   clip(n=2) 36%
+   0.005-0.03   path           N= 7   n=2:   1.72   long:   1.00   [flat 1.14]   f=1 n=2: 4.39  f=1 long: 1.12   clip(n=2) 0%
+   0.005-0.03   path           N=15   n=2:   4.68   long:   1.09   [flat 1.25]   f=1 n=2: 4.72  f=1 long: 1.24   clip(n=2) 4%
+   0.005-0.03   random_sparse  N=16   n=2:   4.15   long:   1.09   [flat 1.34]   f=1 n=2: 4.55  f=1 long: 1.22   clip(n=2) 4%
+   0.005-0.03   random_sparse  N=64   n=2:  15.76   long:   1.45   [flat 1.33]   f=1 n=2: 4.69  f=1 long: 1.22   clip(n=2) 36%
+   0.005-0.03   star           N=16   n=2:   4.70   long:   1.07   [flat 1.28]   f=1 n=2: 4.68  f=1 long: 1.24   clip(n=2) 5%
+   0.005-0.03   star           N=64   n=2:  15.43   long:   1.48   [flat 1.34]   f=1 n=2: 4.79  f=1 long: 1.29   clip(n=2) 36%
+   0.005-0.03   tree           N=16   n=2:   5.35   long:   0.98   [flat 1.23]   f=1 n=2: 4.77  f=1 long: 1.22   clip(n=2) 5%
+   0.005-0.03   tree           N=64   n=2:  15.46   long:   1.51   [flat 1.34]   f=1 n=2: 4.67  f=1 long: 1.26   clip(n=2) 37%
+   0.0005-0.003 dumbbell       N=17   n=2: 123.77   long:   1.09   [flat 1.33]   f=1 n=2: 47.45  f=1 long: 1.25   clip(n=2) 67%
+   0.0005-0.003 dumbbell       N=65   n=2:  46.08   long:   1.90   [flat 1.33]   f=1 n=2: 43.69  f=1 long: 1.25   clip(n=2) 90%
+   0.0005-0.003 path           N= 7   n=2: 146.15   long:   1.02   [flat 1.23]   f=1 n=2: 43.02  f=1 long: 1.25   clip(n=2) 39%
+   0.0005-0.003 path           N=15   n=2: 119.63   long:   1.02   [flat 1.20]   f=1 n=2: 41.79  f=1 long: 1.14   clip(n=2) 63%
+   0.0005-0.003 random_sparse  N=16   n=2: 122.36   long:   1.05   [flat 1.26]   f=1 n=2: 41.77  f=1 long: 1.20   clip(n=2) 65%
+   0.0005-0.003 random_sparse  N=64   n=2:  46.73   long:   1.77   [flat 1.34]   f=1 n=2: 44.24  f=1 long: 1.22   clip(n=2) 89%
+   0.0005-0.003 star           N=16   n=2: 128.40   long:   1.08   [flat 1.27]   f=1 n=2: 46.84  f=1 long: 1.17   clip(n=2) 66%
+   0.0005-0.003 star           N=64   n=2:  47.05   long:   1.83   [flat 1.37]   f=1 n=2: 45.91  f=1 long: 1.28   clip(n=2) 89%
+   0.0005-0.003 tree           N=16   n=2: 136.34   long:   1.14   [flat 1.40]   f=1 n=2: 50.58  f=1 long: 1.38   clip(n=2) 67%
+   0.0005-0.003 tree           N=64   n=2:  47.31   long:   1.78   [flat 1.35]   f=1 n=2: 45.47  f=1 long: 1.29   clip(n=2) 90%
