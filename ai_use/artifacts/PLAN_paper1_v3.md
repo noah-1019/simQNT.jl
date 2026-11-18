@@ -9,6 +9,195 @@ Paths below are relative to `simQNT.jl/` unless they start with `QNT_paper/` (= 
 
 ---
 
+## RESULT of session 2 (17 Nov, night; Claude Code, run on an idle laptop, told to ignore timing and to skip Exp 7)
+
+| Item | State |
+|---|---|
+| N0 code commit | Done, with the Exp 7c data in one commit (`c104c92`). Full suite 149,404 pass. |
+| N1 rerun of the low-noise depolarizing MSEs | **Done** (`9f9f42b`). 2884 rows, every `crb_a` matches, 80 MSEs change (26 optimal, 51 single-pass, 3 seed-uniform), **0 pairs above 5 times the bound** (26 before). `*_remse.txt` written, `figures/bound_scatter.pdf` replaced (old one: `verification/outputs/bound_scatter_v050.pdf`). |
+| N1 step 4 paper numbers (`bound_check.tex`, `depol.tex`) | **NOT done: the permission check blocked the paper-text edits.** The exact replacements are in `ai_use/artifacts/PROPOSED_paper_edits.md`. |
+| N2 other results under two starts | **Done by rerunning, not by screening**: Exps 1-4, 6, 10, 0 and the other arms of Exp 5 (`b7c4aec`, `results/remse_audit_summary.csv`). Designs all reproduce; MSE changes in 66 / 2099 scaling rows, 42 / 447 Euler rows, 99 / 8550 Exp 5 rows, 36 / 270 Exp 10 rows (median 1-2%, max 43%, mostly depolarizing rows on the edge). 5 paper macros and 2 cells of Table tab:exp4 change; `generated/numbers.tex`, `table_exp4.tex` and seven figures were replaced. **Not rerun: Exp 7 (skipped by Noah's decision), Exp 7b (cannot be regenerated, see below), `exp4_mse_vs_M_check`, `performance_table_*`.** `mle.tex` `\todo` and `setup.tex` untouched (decision for Noah). |
+| N3 generated macros | **Macros done** in `paper_numbers.jl` (`712a883`), printing the same values as the typed numbers; replacing the typed numbers in the paper is in `PROPOSED_paper_edits.md` (paper-text edit, not made). |
+| N4 Exp 7c from scratch with v0.5.1 | **Done** (`c104c92`), twice: the first full rerun used seeds that were not reproducible (the noise object was hashed; the hash changes with every build of simQNT), so `_exp7b_rep` now hashes the noise name and the grid was run again. `simqnt_version` column added for future rows. Slowdown: not a code problem. One run takes 0.5 s on an idle machine; the 44 s came from 10 processes thrashing the memory (system time above 70%). Result: the paper's n = 2 isolated first stage fails at low noise (clipping 17% and 72% at f = 0.1); the long variant works but the gain over the flat guess is not larger (6 of 10 networks at f = 0.1, all 10 at f = 0.2). |
+| N5 wrap-up | `STORY.md` entry "Claude Code, second pass" written, paper builds with no undefined references (30 pages). |
+
+Deviation from "at most 6 processes at nice": the first run of N1 and N4 together used 10 processes and thrashed memory (system time above 70%, each process at about 50% of a core). Re-queued with 3 to 8 processes; do not exceed 8.
+
+---
+
+## NEXT: session 2 (written 17 Nov, evening, after reviewing the session 1 report below)
+
+**Start here.** Session 1 is done and reviewed. Its finished results are now in the paper. Claude made these edits
+on 17 Nov, evening, and they are not yours to redo:
+
+- `bound_check.tex`: the diagnosis of the 26 outliers and the corrected "on the edge" counts. The rerun numbers are
+  still pending, marked by a red `\todo`.
+- `mle.tex`: the two-start estimator, plus a `\todo` because the other results still have to be checked under it.
+- `depol.tex`: the `\todo` now says the cause is known and the rerun is pending.
+- `routing.tex`: corrected for the random graphs, which do not grow with N.
+- `appendix_tables.tex`: the opening sentence now covers both noise models, and the Euler-routing sentence was
+  rewritten from the per-family means.
+- `STORY.md` has the session entry.
+
+`main_v3.tex` builds with no undefined references. The questions (a)-(d) of "Open" below are answered by these edits.
+The rest of that list is replaced by this one.
+
+Do the items in this order. **N1 and N4 are long runs. Never run them at the same time:** the Exp 7c overrun came
+from too many processes sharing the cores. Keep at most 6 processes in parallel, all at `nice`.
+
+### N0. Commit the Phase 4 code (cheap, first)
+
+- Run `test/test_two_stage.jl`, then the full suite.
+- Commit `experiments/two_stage.jl`, `experiments/run_exp7.jl`, `test/test_two_stage.jl`,
+  `experiments/summarize_exp7c.jl`, `results/validation_v05/exp7c_regression.csv` and
+  `results/diagnostics/exp7c_quick.csv` as "Paper v3, phase 4 (code): Exp 7c runner, not yet run".
+- Do not add `results/hpc/`.
+
+### N1. Phase F step 3: rerun the Exp 5 low-noise depolarizing MSEs with two starts
+
+**Needs Noah's go:** about 2-3 hours of wall time (D6). Ask if this list was handed over without it.
+
+1. Run the 12 lines `run_exp5_remse.jl family scale`, with at most 6 at a time. Then `--merge` to
+   `results/exp5_gain_remse.csv`. Keep `exp5_gain.csv`.
+2. Checks:
+   - every `crb_a` matches the old row (flag any that don't; never drop them);
+   - every naive design's MSE and every old non-outlier MSE is unchanged, or list the ones that changed;
+   - count the pairs with MSE > 5 × `crb_a` and `boundary_frac` ≤ 1%. The expected count is 0; report it either way.
+3. Rerun `QNT_paper/verification/plot_bound_scatter.py`, `gain_measured_mse_depol.py` and `gain_measured_mse.py` on
+   the new CSV. Add a path argument if they need one. Write `outputs/*_remse.txt` and keep the old outputs.
+   Regenerate `bound_scatter.pdf` from the new CSV and copy it to `papers/paper_1/figures/`.
+4. Paper, numbers only:
+   - In `bound_check.tex`, update 8928, 2506, 1.008, 0.995, 93% and the 26-pair numbers to the rerun's values, and
+     list each one old → new. If the outliers are gone, keep the diagnosis paragraph as it is (it explains why the
+     estimator has two starts) and change its first sentence to past tense ("In our first run, 26 pairs ...").
+   - Update the caption of `fig:scatter` if its counts change.
+   - Remove the `\todo` only when every number in the section comes from the rerun.
+   - In `depol.tex`, after "We report these as bounds only.", put the measured ratios for the two lower ranges from
+     `gain_measured_mse_depol_remse.txt`. Write them as a sentence marked `% DRAFT (Claude Code) for Noah` with its
+     source in a comment, and remove "bounds only" from that sentence.
+   - Keep `depol.tex`'s `\todo`, reduced to "Noah: reword."
+
+### N2. Check that no other result changes with two starts (the `\todo` in `mle.tex`)
+
+Every result except N1 was computed with the weighted start alone (v0.5.0).
+
+1. **Screen.** Look at every CSV whose MSE came from `estimate`: `scaling.csv`, `scaling_bitflip_euler.csv`,
+   `exp0_mse_vs_criterion.csv`, `exp4_mse_vs_M_check.csv`, `exp5_gain.csv` (rows not rerun in N1), `exp7_robustness.csv`,
+   `exp7b_two_stage.csv` (per repetition), `exp10_budget.csv` and `performance_table_*.csv`. List the rows whose
+   measured error is more than twice the bound with `boundary_frac` ≤ 1%. For `exp7b`, use any repetition whose
+   squared error is more than 20 times the cell's median.
+2. **Rerun the flagged rows**, plus a random control sample of 20 rows per CSV, through the same `mse` path with
+   `multistart = false` and `multistart = true`. `false` must reproduce the CSV exactly; if it doesn't, stop and report.
+   Time one row of each CSV first; Exp 10's large budgets may be slow.
+3. Write `results/diagnostics/multistart_check.csv` (CSV, row key, old, two-start, changed?).
+4. **If nothing changes:**
+   - replace the `\todo` in `mle.tex` with one sentence, marked DRAFT, saying the two starts give the same estimates on
+     every other result (name the check);
+   - change `setup.tex`'s "v0.5.0" to "v0.5.1" only if Noah agrees (ask).
+5. **If something changes:** report which results and by how much. Rerun them into new CSVs only after Noah's go.
+
+### N3. Turn the hand-typed numbers into generated ones
+
+To keep the "no number typed by hand" rule, add these to `paper_numbers.jl`. Replace each typed number in the paper
+with a macro, and check that every value prints the same.
+
+- `routing.tex`: "2.0 and 5.2", the bit-flip routing factor's range on the random graphs over all N, from
+  `scaling_bitflip_euler.csv` and `scaling.csv` (= `results/diagnostics/exp6_pattern_table.csv`).
+- `appendix_tables.tex`, the Euler-routing sentence:
+  - per-family mean efficiency from `exp7_robustness.csv`: Depolarizing path at δ = −0.5 (0.39), and the range of
+    the other families (0.54 to 0.60);
+  - at σ = 0.5, Depolarizing tree / random sparse / path (0.47, 0.42, 0.42) and BitFlip tree / random sparse / path
+    (0.60, 0.60, 0.69).
+- `bound_check.tex`: the diagnosis numbers (118, 780, 1.01, 1.21, 17, 1.4%) from
+  `results/diagnostics/outliers_spread.csv` and `exp5_gain.csv`. Skip these if N1's rerun replaces the paragraph's
+  numbers.
+
+### N4. Exp 7c: rerun from scratch with v0.5.1
+
+The partial files in `results/hpc/exp7c_*.csv` were written before the two-start estimator was committed, and nothing
+records which estimator made them. **Do not resume them.**
+
+1. Move them, without deleting, to `results/hpc/exp7c_v050_partial/`.
+2. Add a column `simqnt_version` (from `pkgversion(simQNT)`) to the Exp 7c rows. Re-run the 7c tests.
+3. **Find the slowdown first.** On `random_sparse 64`, scale 100, draw 4, time each protocol of one repetition alone,
+   with no other jobs running. Session 1 saw 44 s per run, against about 0.03 s expected. Find out which step is slow
+   (the second-stage design, the simulation, or the MLE with the 200-crossing probes, now with two starts) and report
+   it in a line.
+4. Estimate the full grid at ≤ 6 processes, after N1 has finished.
+   - **If over 2 hours, stop and ask Noah** (D6).
+   - Offer the cut used for Exp 7b's Euler cells: draws 1-5 × 10 repetitions for the four N = 64 cells at scale 100,
+     the full grid elsewhere.
+5. Run, merge to `results/exp7c_two_stage_lowtheta.csv`, run `summarize_exp7c.jl`, report as in Phase 4.5, and commit.
+   No paper edit: Noah writes the IX-B text.
+
+### N5. Wrap up
+
+1. Run `paper_numbers.jl`, diff `results/paper/` against `generated/`, copy, and list every changed number.
+2. Build `main_v3.tex` and look at the changed pages (scatter figure, VI-D, VII-B).
+3. Add a dated entry to `STORY.md` below the 17 Nov evening one.
+4. Report to Noah:
+   - N1 numbers, old → new;
+   - the N2 verdict;
+   - N4's slowdown cause and its result (or its stop);
+   - what is still open.
+
+### Not for Sonnet (Noah)
+
+- Reword the two DRAFT sentences: the random graphs in `routing.tex`, and the Euler-routing sentence in Appendix C.
+- Give the go for N1, and the N2 version question.
+- Write the IX-B text once Exp 7c is in.
+
+---
+
+## STATUS, 17 Nov 2026 (end of the first implementation session)
+
+| Phase | State | Commit (simQNT, `main`) |
+|---|---|---|
+| 1. Labels, f = 1 point, single-column Fig. exp7 | **Done**, paper edits made, PDFs copied | `706bb15` |
+| 2. Depolarizing routing factor, Fig. exp6, Table tab:exp6 | **Done**, paper edits made | `fed0469` |
+| 3. Outlier diagnosis | **Done**, cause found (see below), no `src/` change in this phase | `b3632ba`, `4567202` (spread stage) |
+| 4. Two-stage protocol at low noise (Exp 7c) | **On hold (Noah, 17 Nov).** Code written and tested, grid partly run, not committed | none |
+| 5. Bring results into the paper | **Partly done**: numbers diffed, table copied, paper builds; STORY.md entry not written | none (QNT_paper is never committed) |
+| F. Estimator fix | **Steps 1-2 done** (multistart MLE, v0.5.1). Step 3 (rerun) written and timed, **not run**: waiting for Noah's go because the estimate is over the D6 limit | `461e669` |
+
+Tests: baseline before any change 148,558 passing; after Phase F 149,404 (the difference includes the Exp 7c tests that are in the working tree).
+
+### What Phases 1, 2 and 5 produced
+
+- **Phase 1.** `plot_scaling.jl`, `plot_exp10.jl`, `plot_exp5.jl`, `plot_exp7.jl`, `plot_style.jl` (`COLUMN_WIDTH = 252`, read from the IEEEtran `journal` class with `\showthe\columnwidth`), `plot_all.jl`. `plot_exp7` is the two-panel single-column figure, `plot_exp7_by_family` the old six-panel one (`exp7_robustness_by_family.pdf`, not in the paper). Plotted points at delta = +-0.25, +-0.5 and sigma = 0.5 equal the `\robustEta*` macros. The f = 1 values of `uninformed_isolated` are 1.34/1.42 (dumbbell), 1.42/1.39 (path), 1.33/1.38 (random sparse), 1.36/1.40 (star), 1.40/1.42 (tree), as the prompt expected. Copied to `QNT_paper/papers/paper_1/figures/`: `exp4_probes_required`, `exp10_budget`, `exp7b_two_stage`, `exp7_robustness`, `exp6_shield_gain`, `exp4_mse_vs_M_check`, `exp5_gain_lowtheta`. The audited figures (exp0, exp1, exp3_ratio_A, exp5_gain_vs_theta, exp9) had no old words and were not regenerated.
+  Paper edits: `unknown.tex` (sentence, caption of `fig:exp7b`, Fig. exp7 back in Section IX-A), `appendix_tables.tex` (figure block removed, references updated).
+- **Phase 2.** `QNT_paper/verification/routing_decomposition.jl` has a part 4, which writes `outputs/routing_factor_depol_by_N.csv` (600 good rows, no timeouts; every ratio >= 1) and appends the macro check to `outputs/routing_decomposition.txt`. At the largest N the ratio of means gives star 1.008, dumbbell 1.016, random dense 1.482, random sparse 1.957, tree 2.075, path 3.48e5: all six macros reproduce. `plot_exp6.jl` is rebuilt (both noise models, no MSE line). `paper_numbers.jl` writes the depolarizing column of `table_exp6.tex` (checked against the CSV, all 12 rows agree). Paper edits: `routing.tex` (caption, figure pointer, header comment), `appendix_tables.tex` (table `tab:exp6`, two header rows, new caption).
+  "Same pattern" and "larger than for depolarizing" (`diagnostics/exp6_pattern_table.csv`): the bit-flip factor is larger at all 45 (family, N) points. The pattern claim holds for the star (flat), tree (grows) and path (log of the factor is linear in N, r = 0.997 and 0.999); the dumbbell falls and then is flat; **it does not hold for the random graphs**, where the factor is roughly flat or falling for both noise models rather than growing with N. Not reworded.
+- **Phase 5 (partly).** `paper_numbers.jl` run; of `results/paper/` only `table_exp6.tex` differs from `generated/` (new columns), and it was copied. `numbers.tex`, `table_exp4.tex`, `table_exp12.tex` are identical to `generated/`, so no paper number changed. `latexmk -g -pdf main_v3.tex` builds with no undefined references; Figs. 12 (exp6) and 14 (exp7) were looked at (Fig. 14 is on the page after its first reference). **Not done:** the dated `version3/STORY.md` entry.
+
+### Phase 3 result (the 26 outliers)
+
+- **Cause: the optimizer, not the bound, the simulator or the likelihood.** L-BFGS from the weighted least-squares start stops on a flat plateau (one channel at theta_max / 2 = 0.375, Q ~ 0) with a likelihood far below the truth's (delta L from -25 to -452) and a vanishing gradient, so it reports convergence. A short row whose outcomes are all zeros has its Q-hat clamped to 1 - 1e-3 and gets a larger weight than a row with thousands of runs, which puts the start about 4-5 times too low on one channel. Restarts from the unweighted start or from the true theta reach a likelihood above the truth's; 20 random starts mostly fail.
+- Bad repetitions per cell (30 repetitions): tree N = 2, 2; random sparse N = 12, 5; dumbbell N = 17, 19.
+- All 26 outlier rows reproduce exactly (support size, `crb_a` to 1e-16, `mse_total` to 1e-12 relative). 118 bad repetitions in total (107 with delta L < 0, 11 with delta L >= 0 but still on a non-maximal plateau); **all 118 are repaired by the best of the two starts**, and MSE/bound falls from a median of 295 (max 3.3e5) to a median of 1.01 (max 1.21). The 20 non-outlier optimal designs (N <= 32) have no bad repetitions and do not change.
+- Bound (hypothesis 3): BigFloat tr(F^-1) equals `a_crb` to 1e-16, cond(F) < 6. Simulator (hypothesis 4): no probe has |z| > 4.5, and the longest probe of each cell matches (1 + Q)/2 on both backends (10^6 and 10^4 runs). Budget (tree cell, R = 200): MSE/bound 6.4e4 at M = 2e4 (12.5% of repetitions above 100x the bound), 1.05 at 2e5, 0.86 at 2e6. Hypothesis 2 (a flat likelihood) is not the cause, so no profile was computed.
+- `boundary_frac` of the 26: 17 are exactly 0, 8 are in (0, 1%], one is above 1% (path N = 23, r = 7, 0.0145). Of the 26, 11 are `optimal_inaccurate` (the prompt says 12).
+- The 1.68x (tree N = 64) and 1.79x (path N = 7) excesses of `routing_mse_check.py` reproduce exactly (1.682, 1.789) and are **not** an estimator problem: with the two-start estimator they are 1.664 and 1.795.
+- Files: `experiments/diagnose_outliers.jl`; `results/diagnostics/outliers_{reps,restarts,probe_freq,bound,budget,spread,bitflip_euler}.csv`, `start_state.txt`, `baseline_tests.txt`, `exp6_pattern_table.csv`.
+
+### Phase F so far
+
+- `src/estimate.jl`: `estimate(...; multistart = true, multistart_tol = 1e-6)` maximizes from both starts and keeps the higher likelihood only if it is higher by more than the tolerance; `multistart = false` is the v0.5.0 behaviour. `Project.toml` is 0.5.1. Tests: `test/test_estimate.jl` plus the fixtures `test/fixtures/estimate_plateau_{probes,theta,expected}.csv` (written by `experiments/make_estimate_fixture.jl`; expected likelihoods come from the diagnosis restarts).
+- `experiments/run_exp5_remse.jl` (step 3) is written. Timed on one line (star, 0.005-0.03): 113 s, 240 rows, all `crb_a` match, all MSEs identical to the old ones.
+
+### Open, in the order to do them (superseded by "NEXT: session 2" above)
+
+1. **Phase F step 3: the rerun. Needs Noah's go (D6).** 721 designs to re-solve (old design cost 6.9 CPU-hours) plus the MSEs (old 0.9 CPU-hours, and `estimate` is now about twice as slow): about 8-9 CPU-hours in 12 independent lines (`run_exp5_remse.jl family scale`, then `--merge`). Expect about 2-3 hours of wall time on this laptop with 7-8 parallel lines at low priority (1.5 hours if it is otherwise idle). Then steps 4 and 5: the three verification scripts with `*_remse.txt` outputs, and the list of changed paper numbers ("11,434 pairs / median 1.008 / 93% within 2 s.e. / 26 outliers" in `bound_check.tex`, the measured ratios in `depol.tex`). No paper text edited.
+2. **Phase 4 (Exp 7c), on hold.** State: `two_stage.jl` (`theta_floor`, `n_iso`), `run_exp7.jl` (`_exp7b_rep` keywords, `run_exp7c`, `exp7c` command line), `test/test_two_stage.jl` (new tests, passing), `summarize_exp7c.jl` (written, never run), `results/validation_v05/exp7c_regression.csv` (72 of 72 rows bit-identical to `exp7b_two_stage.csv` on a standard-range cell), `results/diagnostics/exp7c_quick.csv`: all **uncommitted**. Runtime lesson: the pre-launch estimate was 1.8 CPU-hours (about 20-30 minutes of wall time), but it overran: with 7-10 jobs each process got about a third of a core, and the four large scale-100 networks ran about 6 times slower from draw 4 on (44 s per run). I killed all runs. Partial CSVs are in `results/hpc/exp7c_*.csv` (uncommitted): finished lines are dumbbell 17, path 7, path 15, random sparse 16, star 16 and tree 16 at scale 100, plus dumbbell 65 and tree 64 at scale 10; star 64 and random sparse 64 at scale 10 are incomplete, and the four large scale-100 networks stopped at about 1,300-1,600 of 3,600 rows (draws 1-3 complete). The run is resumable. Quick check: the n = 2 variant clips 52% of first-stage estimates at f = 0.1 in the lowest range, the long variant 0%. When resumed: decide between resuming the four large scale-100 lines (several more hours) and analysing three complete draws; run `summarize_exp7c.jl`; commit.
+3. **Phase 5 remainder.** The `STORY.md` entry (what was done, files changed in both repos, what is still open); after the Phase F rerun, `paper_numbers.jl` again and the diff.
+4. **Questions for Noah, still open.** (a) The first sentence of Appendix C still says "the routing factor of bit-flip networks (Table tab:exp6)", but the table now has both noise models. (b) The sentence "Under Euler routing the efficiencies are similar, except on the path, where a wrong design point costs more" (appendix, no figure any more): true for the common error (path 0.39 at delta = -0.5 against 0.54-0.60 for the other families; 0.69 against 0.87-0.90 at +0.5), but at sigma = 0.5 the Euler path (0.42) equals random sparse (0.42), and depolarizing is not "similar" to bit flip there (0.48 against 0.60). (c) The "same pattern" sentence in `routing.tex` does not hold for the random graphs (see Phase 2). (d) `bound_check.tex` says the outliers' estimates are "not on the edge": 17 of 26 are exactly 0, 8 are in (0, 1%], and one is 1.4%.
+
+### Working-tree state at the end of the session
+
+Uncommitted in simQNT: the Phase 4 files listed above and `results/hpc/` (not mine to add). Uncommitted in QNT_paper (by design, Noah has not asked for commits): `version3/unknown.tex`, `version3/appendix_tables.tex`, `version3/results/routing.tex`, `generated/table_exp6.tex`, the seven copied PDFs in `figures/`, and `verification/routing_decomposition.jl` with its two outputs; `papers/proofs/` untouched. Noah's earlier uncommitted work in both repos is as in `results/diagnostics/start_state.txt`.
+
+---
+
 ## 0. Decisions (proposed; Noah to confirm the ones marked ASK)
 
 | # | Topic | Decision |

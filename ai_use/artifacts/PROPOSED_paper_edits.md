@@ -12,7 +12,7 @@ Old -> new:
 1. "the median ratio of measured to predicted error is 1.008, the correlation between their logarithms is 0.995, and the bound is
    within two standard errors of the measurement for 93\% of them" ->
    "... is 1.007, ... is 0.9995, ... for 93.5\% of them". (8928 and 2506 do not change.)
-2. "Two groups of points leave the diagnosis. In 2506 pairs ..." -> "Two groups of points left the diagonal in our first run; one
+2. "Two groups of points leave the diagonal. In 2506 pairs ..." -> "Two groups of points left the diagonal in our first run; one
    remains. In 2506 pairs ..."  (Only the 2506 pairs with more than 1% on the edge remain below the diagonal.)
 3. "In 26 pairs the measured error is 8 to more than $10^5$ times the bound. All 26 are optimal designs ... whose probes make 30 to 370
    sensing crossings. In 17 of them no estimate is on the edge, and in the others at most 1.4\% are." -> past tense: "In 26 pairs the
@@ -43,7 +43,7 @@ Then add, marked `% DRAFT (Claude Code) for Noah` (source `outputs/gain_measured
 > dumbbell and the star at ten times lower noise the measured ratios of the single-pass design are 18.6 and 26.5 against bounds of 19.4
 > and 28.8.
 
-(All 24 networks: the measured ratio is below the ratio of the bounds, for both naive designs, in both lower ranges.) Reduce the `\todo`
+(Checked on every row: 6 families x 2 lower ranges x 2 naive designs, the measured ratio is below the ratio of the bounds.) Reduce the `\todo`
 to "Noah: reword" and keep its note on the first run (measured MSE of the optimal design above the naive designs at N = 32 etc.; not so
 with two starts). Update the header comment ("the two lower ranges are bounds only").
 
