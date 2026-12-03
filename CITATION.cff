@@ -1,0 +1,29 @@
+# TODO before release: add the Zenodo DOI, the paper's arXiv identifier, and any co-authors.
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below and the archived software version."
+title: "simQNT.jl"
+abstract: "A minimal quantum network simulator and optimal experiment design toolkit for unicast quantum network tomography."
+type: software
+authors:
+  - family-names: Plant
+    given-names: Noah
+version: 0.5.1
+license: MIT
+repository-code: "https://github.com/noah-1019/simQNT.jl"
+url: "https://noah-1019.github.io/simQNT.jl/"
+keywords:
+  - quantum network tomography
+  - optimal experiment design
+  - quantum networks
+  - Julia
+# doi: 10.5281/zenodo.TODO
+# preferred-citation:
+#   type: article
+#   title: "TODO: paper title"
+#   authors:
+#     - family-names: Plant
+#       given-names: Noah
+#   year: 2026
+#   identifiers:
+#     - type: other
+#       value: "arXiv:TODO"

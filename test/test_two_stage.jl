@@ -44,7 +44,7 @@ end
         ref = design_value_at_truth(net)
         s = two_stage_run(net, T, f; rng1 = Xoshiro(5), rng2 = Xoshiro(6), θdesign = net.θ)
         eta = efficiency_at_truth(net, s.X, s.shots; reference = ref)
-        # the stage-2 protocol is the oracle design rounded to T2 shots: rounding efficiency >= 0.999 (README C1)
+        # the stage-2 protocol is the oracle design rounded to T2 shots: rounding efficiency >= 0.999 (experiments/CLAUDE.md C1)
         @test eta >= (1 - f) * (1 - 1e-3)
         @test s.clip_events == 0
     end

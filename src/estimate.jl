@@ -51,6 +51,20 @@ end
 # theta_max / 2), and the optimizer stops there with a vanishing gradient and a likelihood far below the truth's (the 26 outliers of
 # Exp 5; experiments/diagnose_outliers.jl). The unweighted start does not have this weakness. `multistart = false` is the single
 # start of v0.5.0 and earlier, kept to reproduce old results.
+"""
+    estimate(net, X, shots, zeros; init = :weighted, multistart = true, ...) -> Vector{Float64}
+    estimate(net, ex::Experiment, result; kw...) -> Vector{Float64}
+
+Maximum-likelihood estimate `θ̂` of the per-channel noise strengths from per-row shot and zero
+counts (for instance the output of [`simulate`](@ref)). Each row is a binomial with
+`P₀ = (1 + Q(n))/2`; the likelihood is maximized with box-constrained L-BFGS on
+`[0, θmax]`.
+
+Rows with no shots are dropped; the remaining rows of `X` must have rank `N`, or an
+`ArgumentError` is thrown. The optimizer starts from a Fisher-weighted (`init = :weighted`) or
+ordinary (`:unweighted`) least-squares fit in log space. With `multistart = true` (default since
+v0.5.1) it runs from both starts and keeps the one with the higher likelihood.
+"""
 function estimate(net::Network, X::AbstractMatrix{<:Integer}, shots::AbstractVector{<:Integer},
                    zeroshots::AbstractVector{<:Integer}; ℓmax::Real = 50.0, init::Symbol = :weighted,
                    multistart::Bool = true, multistart_tol::Real = 1e-6)

@@ -5,6 +5,16 @@ struct Hop
     shielded::Bool
 end
 
+"""
+    Walk(net, nodes; shielded = falses(length(nodes) - 1))
+
+An explicit route: the node sequence `[v₀, …, v_L]` (user labels) with one shield flag per hop.
+Both ends must be terminals and every consecutive pair must be an edge. A sensing hop
+(`shielded = false`) accumulates channel noise and counts toward [`probe`](@ref); a shielded hop
+(bit flip only) is an `H … H` sandwich, adds no noise and counts toward [`transit`](@ref).
+
+Usually produced by [`compile`](@ref) rather than built by hand. `length(w)` is the number of hops.
+"""
 struct Walk
     nodes::Vector{Int}   # user labels, length L+1
     hops::Vector{Hop}    # length L
@@ -52,8 +62,19 @@ function Walk(net::Network, nodes::AbstractVector{<:Integer};
     return Walk(nodes, hops, probevec, transitvec)
 end
 
+"""
+    probe(w::Walk) -> Vector{Int}
+    probe(net, nodes) -> Vector{Int}
+
+Sensing traversal counts of a walk, one per channel: the probe vector `n` it realizes.
+"""
 probe(w::Walk) = w.probe
 probe(net::Network, nodes::AbstractVector{<:Integer}) = probe(Walk(net, nodes))
+"""
+    transit(w::Walk) -> Vector{Int}
+
+Shielded traversal counts of a walk, one per channel. All zero under [`EulerTrail`](@ref).
+"""
 transit(w::Walk) = w.transit
 nshielded(w::Walk) = count(h -> h.shielded, w.hops)
 

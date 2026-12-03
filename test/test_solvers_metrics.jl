@@ -69,7 +69,7 @@ end
     end
 end
 
-@testset "metrics are evaluated at the TRUE theta, not the design's (README pitfall 1)" begin
+@testset "metrics are evaluated at the TRUE theta, not the design's (experiments/CLAUDE.md pitfall 1)" begin
     edges, terminals = star(8)
     net = Network(edges, terminals, _R1_θ; noise = Depolarizing())
     θ_wrong = _R1_θ .* 1.5

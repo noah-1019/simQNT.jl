@@ -21,6 +21,16 @@
 # proves the condition, with equality only when a single edge is used AND
 # n_i = c_i -- i.e. exactly on the support. So the design is globally optimal
 # over the whole box.
+"""
+    closed_form_design(q; caps = nothing, criterion = :A) -> Design
+
+Optimal design when every probe vector is feasible (bit flip with [`HadamardShield`](@ref)
+routing): probe each channel in isolation, crossing it `cᵢ` times, where `cᵢ` is the better of
+the floor and ceiling of [`n_star`](@ref)`(qᵢ)` (optionally limited by `caps[i]`). Weights are
+`pᵢ ∝ sᵢ^(-1/2)` for A-optimality and uniform for D, where `sᵢ` is the information of probe `i`.
+Globally A- and D-optimal over all probes; the `:E` weights `pᵢ ∝ 1/sᵢ` are checked only
+numerically. No solver is needed.
+"""
 function closed_form_design(q::AbstractVector{<:Real}; caps = nothing, criterion::Symbol = :A)
     N = length(q)
     cs = [best_length(q[i]; cap = caps === nothing ? nothing : caps[i]) for i in 1:N]

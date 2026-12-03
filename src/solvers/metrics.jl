@@ -1,4 +1,4 @@
-# Scores of a design, ALWAYS at the TRUE theta of the network passed in (README pitfall 1: a design built at a wrong
+# Scores of a design, ALWAYS at the TRUE theta of the network passed in (experiments/CLAUDE.md pitfall 1: a design built at a wrong
 # theta carries its own, wrong, bound; never read the score off the design). `X` holds probes as rows and `w` their
 # weights or shot counts (normalized here), so the same call scores a relaxed design, an empirical shot pool, or a
 # protocol matrix.

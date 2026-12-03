@@ -7,7 +7,7 @@
 # M in {2, 8, 32, 128} x 1e4 (and 5.12e6 on the path); R = 30 simulated repetitions per (cell, M). `mse` gives the MSE and its
 # interval. The design is solved once per (cell, r), rounded to M shots for each M, scored by the bound of the ROUNDED
 # protocol (`crb_a`, theta units) and by the simulation. `chan_sd_max` is the largest per-channel CRB standard deviation
-# sqrt([F^-1]_ii / c) of the protocol, to compare with the width 0.25 of the theta range (README: where on the path the
+# sqrt([F^-1]_ii / c) of the protocol, to compare with the width 0.25 of the theta range (experiments/CLAUDE.md: where on the path the
 # bound becomes informative).
 
 include(joinpath(@__DIR__, "run_scaling.jl"))     # common.jl, _solve, _cpu_seconds

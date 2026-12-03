@@ -12,9 +12,45 @@
 #                       sandwich for shielded hops) followed by a Z measurement; the swaps
 #                       are not executed.
 abstract type SimBackend end
+"""
+    RegisterBackend()
+
+Reference simulation backend: QuantumSavory registers with the QuantumClifford stabilizer
+representation, one shot at a time, the qubit physically swapped from node to node. The default
+backend of [`simulate`](@ref); use [`PauliFrameBackend`](@ref) for speed.
+"""
 struct RegisterBackend   <: SimBackend end
+"""
+    PauliFrameBackend()
+
+Fast simulation backend: samples all shots of a walk at once with QuantumClifford's Pauli-frame
+simulator. It samples the same distribution as [`RegisterBackend`](@ref): with no latency and one
+qubit per node, a qubit's position never changes its state, so a walk reduces to the ordered list
+of channels it crosses followed by a `Z` measurement. All experiments in `experiments/` use it.
+"""
 struct PauliFrameBackend <: SimBackend end
 
+"""
+    simulate(net, w::Walk, M; rng, backend = RegisterBackend()) -> Int
+    simulate(net, n::AbstractVector{<:Integer}, M; rng, backend) -> Int
+    simulate(net, X, counts; rng, backend) -> (shots, zeros)
+    simulate(net, X, p, M; rng, backend) -> (shots, zeros)
+    simulate(net, ex::Experiment; rng, backend) -> (shots, zeros)
+
+Prepare `|0⟩` at the walk's first terminal, route it through the noisy channels, measure `Z` at the
+last terminal, and repeat.
+
+- With a [`Walk`](@ref) or a probe vector `n` (compiled with [`compile`](@ref)): run `M` shots and
+  return the number of `0` outcomes.
+- With a probe matrix `X` (one probe per row) and integer `counts`: run `counts[k]` shots of row
+  `k` and return a named tuple of per-row shot and zero counts, ready for [`estimate`](@ref).
+- With weights `p` and a total budget `M`: split the `M` shots across the rows in proportion to
+  `p` (largest-remainder rounding), then as above.
+- With an [`Experiment`](@ref): run its rounded protocol `ex.X`, `ex.counts`.
+
+Every call takes `rng::AbstractRNG` for reproducibility, and `backend` = [`RegisterBackend`](@ref)
+(default) or [`PauliFrameBackend`](@ref) (much faster, same distribution).
+"""
 function simulate(net::Network, w::Walk, M::Integer; rng::AbstractRNG = Random.default_rng(),
                   backend::SimBackend = RegisterBackend())
     M >= 0 || throw(ArgumentError("M must be non-negative"))

@@ -18,6 +18,13 @@
 # it still needs SOME -- so after thresholding, dropped routes are added back
 # heaviest-first until the kept directions span R^N. Apportionment then gives
 # each of them its one probe.
+"""
+    prune(design; tol = 1e-5) -> Design
+
+Drop probes with weight `≤ tol` and renormalize. If the remaining probes no longer span `ℝᴺ`,
+dropped probes are added back, heaviest first, until they do, so the pruned design stays
+identifiable.
+"""
 function prune(design::Design; tol::Real = 1e-5)
     keep = findall(>(tol), design.p)
     N = size(design.X, 2)
@@ -113,6 +120,12 @@ function symvec(mats::AbstractVector{<:AbstractMatrix{<:Real}})
 end
 
 # Prune, then apply Caratheodory so the support is at most N(N+1)/2 + 1.
+"""
+    reduce_support(design; tol = 1e-5) -> Design
+
+[`prune`](@ref), then apply Carathéodory reduction so that the support has at most
+`N(N+1)/2 + 1` probes without changing the information matrix.
+"""
 function reduce_support(design::Design; tol::Real = 1e-5)
     d = prune(design; tol)
     sup = d.support
@@ -153,12 +166,25 @@ end
 
 # Round a design measure to an exact M_total-row integer protocol (as unique
 # routes with repetition counts, not a repeated-row matrix).
+"""
+    protocol_matrix(design, M) -> (X, counts)
+
+Round a design to an exact protocol of `M` shots by Pukelsheim–Rieder efficient apportionment:
+the support probes as rows of `X` with integer `counts` summing to `M`. Every support probe gets at
+least one shot, which requires `M ≥` the support size.
+"""
 function protocol_matrix(d::Design, M_total::Integer)
     counts = efficient_apportionment(d.p[d.support], M_total)
     return (X = d.X[d.support, :], counts = counts)
 end
 
 # Ratio of the relaxation lower bound to the exact protocol's QCRB.
+"""
+    efficiency(design, X, counts) -> Float64
+
+Rounding efficiency: the relaxed bound `design.value / M` divided by the exact
+[`qcrb`](@ref) of the integer protocol `(X, counts)`, both at the design's `q`.
+"""
 efficiency(design::Design, X::AbstractMatrix{<:Real}, counts::AbstractVector{<:Real}) =
     (design.value / sum(counts)) / qcrb(X, counts, design.q)
 

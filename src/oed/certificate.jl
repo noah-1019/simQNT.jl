@@ -1,3 +1,18 @@
+"""
+    Certificate
+
+Result of the Kiefer–Wolfowitz (equivalence theorem) check made by [`certify`](@ref).
+
+# Fields
+- `criterion`: `:A` or `:D`.
+- `bound`: the bound that no probe's sensitivity may exceed at the optimum: `tr M⁻¹` (A) or `N` (D).
+- `max_sensitivity`: the largest `ψ(n, ξ)` over the scanned probes.
+- `gap`, `relative_gap`: `max_sensitivity - bound`, and that divided by `|bound|`.
+- `efficiency_bound`: a guaranteed lower bound on the design's efficiency, from convexity.
+- `certified`: `gap ≤ tol · max(1, |bound|)`.
+- `argmax_route`: the scanned probe with the largest sensitivity.
+- `support_sensitivities`: `ψ` on the design's support.
+"""
 struct Certificate
     criterion::Symbol
     bound::Float64
@@ -16,6 +31,13 @@ end
 # than you optimized over. That is exactly the pricing step of column
 # generation: if some unseen route has psi above the bound, adding it to the
 # candidate set will improve the design.
+"""
+    sensitivity(p, X, q, criterion = :A; X_scan = nothing) -> Vector{Float64}
+
+Sensitivity `ψ(n, ξ)` of the design `ξ = (X, p)` at every probe in `X_scan` (default `X`):
+`w(n) gᵀ M⁻² g` for A and `w(n) gᵀ M⁻¹ g` for D, with `g = D⁻¹n`. A probe with `ψ` above
+`tr M⁻¹` (A) or `N` (D) would improve the design.
+"""
 function sensitivity(p::AbstractVector{<:Real}, X::AbstractMatrix{<:Real}, q::AbstractVector{<:Real},
                       criterion::Symbol = :A; X_scan = nothing)
     Mi = inv(info_matrix(p, X, q))
@@ -38,6 +60,13 @@ end
 #     Phi_D(xi*) >= Phi_D(xi) + N - max_n psi_D(n, xi)                        [D]
 # which give, respectively, an A-efficiency of at least 2 - psi_max/Phi and a
 # D-efficiency of at least exp((N - psi_max)/N).
+"""
+    certify(design; tol = 1e-4, X_scan = nothing) -> Certificate
+
+Check the equivalence-theorem condition for an A- or D-design over its own candidate set, or over
+the larger set `X_scan`, and turn the gap into a guaranteed efficiency bound. This is a numerical
+test: judge by `efficiency_bound`, not by exact equality. It covers only the probes scanned.
+"""
 function certify(design::Design; tol::Real = 1e-4, X_scan = nothing)
     c = design.criterion
     c in (:A, :D) || throw(ArgumentError("certificate implemented for :A and :D"))

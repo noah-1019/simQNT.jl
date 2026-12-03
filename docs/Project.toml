@@ -1,0 +1,9 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+simQNT = "5d2bd784-6333-4f35-9878-452e47c88cd4"
+
+[sources]
+simQNT = {path = ".."}
+
+[compat]
+Documenter = "1"

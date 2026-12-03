@@ -1,3 +1,24 @@
+"""
+    Design
+
+An approximate (continuous) experiment design `ξ = (X, p)`: weights `p` on the simplex over the
+candidate probes in the rows of `X`.
+
+# Fields
+- `p::Vector{Float64}`: weights, summing to 1.
+- `X::Matrix{Int}`: candidate probes, one per row.
+- `q::Vector{Float64}`: shrink factors the design was computed at.
+- `criterion::Symbol`: `:A`, `:D` or `:E`.
+- `value::Float64`: criterion value at the design, in `q` units: `tr M⁻¹` (A), `-logdet M` (D),
+  `1/λmin(M)` (E).
+- `status::Symbol`: how it was obtained, e.g. `:closed_form`, `:optimal`, `:optimal_inaccurate`,
+  `:manual`.
+- `support::Vector{Int}`: rows with non-negligible weight.
+
+`Design(p, X, q, criterion = :A)` builds one from explicit weights (status `:manual`). Designs are
+normally produced by [`optimal_design`](@ref), [`closed_form_design`](@ref),
+[`solve_design`](@ref) or [`column_generation`](@ref).
+"""
 struct Design
     p::Vector{Float64}            # weights over the candidate set
     X::Matrix{Int}                 # candidate routes
@@ -51,6 +72,14 @@ end
 # linearly and cannot take extra constraints -- but it gets within a small
 # factor of the optimum almost instantly, which is all a preconditioner
 # needs. Returns (p, relative equivalence-theorem gap).
+"""
+    multiplicative_design(X, q, criterion; iters = 1000, tol = 1e-6, p0 = nothing) -> (p, gap)
+
+A- or D-optimal weights over the fixed candidate set `X` by the multiplicative
+(Titterington/Fellman) iteration, started from `p0` (uniform by default). Stops when the relative
+Kiefer–Wolfowitz gap `max ψ / bound - 1` falls below `tol` or after `iters` steps, and returns
+the weights and the final gap.
+"""
 function multiplicative_design(X::AbstractMatrix{<:Integer}, q::AbstractVector{<:Real}, criterion::Symbol;
                                 iters::Integer = 1000, tol::Real = 1e-6, p0 = nothing)
     G, w = directions(X, q), weights(X, q)
@@ -116,6 +145,17 @@ end
 #     hands back a design orders of magnitude off. The multiplicative
 #     iteration only needs M^-1, so it keeps working long after the SDP has
 #     given up; it is used as a polish / fallback below.
+"""
+    solve_design(X, q, criterion = :A; scale = true, verbose = false,
+                 optimizer = Clarabel.Optimizer, constraints = nothing) -> Design
+
+Optimal weights over the fixed candidate set `X` by semidefinite programming (JuMP + Clarabel):
+minimize `tr M⁻¹` (`:A`), maximize `logdet M` (`:D`) or maximize `λmin(M)` (`:E`).
+
+With `scale = true` the problem is preconditioned, and for A and D the result is polished (or, if
+the SDP fails or is too ill-conditioned, replaced) by [`multiplicative_design`](@ref).
+`constraints(model, p)` may add extra JuMP constraints on the weights.
+"""
 function solve_design(X::AbstractMatrix{<:Integer}, q::AbstractVector{<:Real}, criterion::Symbol = :A;
                        scale::Bool = true, verbose::Bool = false,
                        optimizer = Clarabel.Optimizer, constraints = nothing)
@@ -246,6 +286,23 @@ end
 # Kiefer-Wolfowitz bound, false when the loop stopped any other way: it ran out of `max_rounds`, or a round's
 # solve failed and the previous design was returned. Callers that only want the first two values can keep
 # writing `d, rounds = column_generation(...)`.
+"""
+    column_generation(net, q, seed, criterion = :A; max_rounds = 80, solver = :multiplicative,
+                      batch = 10, tol = 1e-6, inner_tol = 1e-9, n_starts = 60, ...)
+        -> (design, rounds, converged)
+
+Optimal design on a network whose routing constrains the feasible probes, without enumerating
+them. Starts from `seed` (rows must span `ℝᴺ`, e.g. [`out_and_back_seed`](@ref)) and repeats:
+
+1. solve the design on the current candidate set (`solver = :multiplicative` or `:sdp`);
+2. price: hill-climb the sensitivity `ψ(n, ξ)` over feasible probes from many starts;
+3. add up to `batch` new probes whose `ψ` exceeds the Kiefer–Wolfowitz bound (`tr M⁻¹` for A, `N`
+   for D) by a relative `tol`.
+
+Stops when pricing finds no such probe (`converged = true`), or after `max_rounds`. The design is
+optimal over the probes that pricing can reach, which is not a proof over all walks.
+`d, rounds = column_generation(...)` also works.
+"""
 function column_generation(net::Network, q::AbstractVector{<:Real}, seed::AbstractMatrix{<:Integer},
                             criterion::Symbol = :A; max_rounds::Integer = 80, verbose::Bool = false,
                             optimizer = Clarabel.Optimizer, solver::Symbol = :multiplicative,

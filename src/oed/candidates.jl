@@ -60,6 +60,15 @@ end
 # Returns one route per reachable channel. Channels in a component with no
 # terminal are omitted, which is the signal that they are unidentifiable (see
 # `identifiability`). Feed the result straight to `column_generation`.
+"""
+    out_and_back_seed(net) -> Matrix{Int}
+
+One "out-and-back" probe per reachable channel: walk the shortest path from the nearest terminal
+to the channel, cross it, and retrace, so every crossing count is even. Feasible under both
+routings, and the rows span `ℝᴺ` when every channel is reachable. Channels in a component without
+a terminal are left out (see [`identifiability`](@ref)). The standard seed for
+[`column_generation`](@ref).
+"""
 function out_and_back_seed(net::Network)
     edges = net.edges
     N = length(edges)
@@ -111,6 +120,12 @@ end
 # feasible under both routings. Capped at `max_pairs` pairs (closest first).
 # column_generation uses them as extra pricing starts: no out-and-back probe
 # and no local move from one reaches a pass-through like [1,0,1] on a star.
+"""
+    pass_through_routes(net; max_pairs = 200) -> Matrix{Int}
+
+Single-pass probes: for each pair of distinct terminals (closest pairs first, at most `max_pairs`),
+the indicator vector of one shortest path between them. Feasible under both routings.
+"""
 function pass_through_routes(net::Network; max_pairs::Integer = 200)
     N = nchannels(net)
     g = net.graph
@@ -142,6 +157,13 @@ end
 # bounce entered from the far side (e.g. [0,10,2,2,2] on a path) is not reachable by
 # local moves from the near-side seed [2,2,0,0,0] without passing through infeasible
 # (disconnected) vectors.
+"""
+    out_and_back_routes(net; k = 3) -> Matrix{Int}
+
+Out-and-back probes to every channel from each of its `k` nearest terminals (the
+[`out_and_back_seed`](@ref) keeps only the nearest). Used as extra pricing starts by
+[`column_generation`](@ref).
+"""
 function out_and_back_routes(net::Network; k::Integer = 3)
     N = nchannels(net)
     g = net.graph
@@ -176,6 +198,14 @@ end
 # of e gives 2*1_P + 2 e_e, and the plain out-and-back gives 2*1_P, so their
 # difference 2 e_e is in the span. Necessity: a channel no walk can reach
 # never appears in any route.)
+"""
+    identifiability(net; q = fill(0.9, N)) -> (rank, identifiable, unreachable, null_basis)
+
+Which parameter combinations any protocol on `net` can estimate. All `N` are identifiable exactly
+when every channel lies in a connected component that contains a terminal. Returns the rank of the
+out-and-back probes, whether it is full, the unreachable channels, and a basis of the
+unidentifiable directions (rows).
+"""
 function identifiability(net::Network; q::AbstractVector{<:Real} = fill(0.9, nchannels(net)))
     N = nchannels(net)
     S = out_and_back_seed(net)

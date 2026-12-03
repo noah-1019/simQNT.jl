@@ -1,3 +1,9 @@
+"""
+    InfeasibleProbeError(msg)
+
+Thrown by [`compile`](@ref) for a well-formed probe that no walk on the network realizes under
+its routing. Malformed probes (wrong length, negative entries) throw `ArgumentError` instead.
+"""
 struct InfeasibleProbeError <: Exception
     msg::String
 end
@@ -12,6 +18,12 @@ function _validate_probe_shape(net::Network, n::AbstractVector{<:Integer})
     nothing
 end
 
+"""
+    feasible(net, n) -> Bool
+
+Whether the probe `n` can be realized by a walk under `net`'s routing (see [`EulerTrail`](@ref)
+and [`HadamardShield`](@ref) for the conditions). The zero probe is never feasible.
+"""
 function feasible(net::Network{<:NoiseModel,EulerTrail}, n::AbstractVector{<:Integer})
     _validate_probe_shape(net, n)
     ok, _, _ = _euler_check(net, n)
@@ -25,6 +37,20 @@ function feasible(net::Network{<:NoiseModel,HadamardShield}, n::AbstractVector{<
     return all(net.channel_reachable[i] for i in S)
 end
 
+"""
+    compile(net, n) -> Walk
+
+Turn a probe vector `n` (sensing traversal counts, one per channel) into a runnable
+[`Walk`](@ref) that starts and ends at terminals.
+
+- [`EulerTrail`](@ref): an Euler trail (Hierholzer) over the multigraph that has `nᵢ` copies of
+  channel `i`; every hop senses.
+- [`HadamardShield`](@ref): from the terminal closest to the support, the walk takes a shielded
+  shortest path to the nearest unvisited support channel, bounces across it `nᵢ` times, and
+  repeats; it ends with a shielded shortest path to the nearest terminal.
+
+Throws [`InfeasibleProbeError`](@ref) if no such walk exists.
+"""
 function compile(net::Network{<:NoiseModel,EulerTrail}, n::AbstractVector{<:Integer})
     _validate_probe_shape(net, n)
     return _compile_euler(net, Int.(n))

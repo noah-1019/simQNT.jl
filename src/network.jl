@@ -1,3 +1,29 @@
+"""
+    Network(edges, terminals, θ; noise = BitFlip(), routing = default for noise)
+
+A quantum network: an undirected graph whose edges are noisy channels, a set of terminal nodes
+where qubits are prepared in `|0⟩` and measured in `Z`, and one noise strength per channel.
+
+# Arguments
+- `edges::Vector{Tuple{Int,Int}}`: undirected edges with arbitrary integer node labels. The position
+  of an edge in this vector is its **channel index**: the index of its `θ` and of its count in a
+  probe. Self-loops and duplicate edges throw an `ArgumentError`.
+- `terminals`: non-empty list of node labels that appear in some edge.
+- `θ`: one noise strength per channel, or a scalar applied to every channel. Must lie in
+  `[0, 1/2]` for `BitFlip` and `[0, 3/4]` for `Depolarizing`.
+- `noise`: [`BitFlip`](@ref) or [`Depolarizing`](@ref).
+- `routing`: [`HadamardShield`](@ref) (default for bit flip) or [`EulerTrail`](@ref) (default,
+  and only option, for depolarizing).
+
+Labels are mapped internally to `Graphs.jl` vertices `1:V` by sorting; the public API always uses
+your labels.
+
+# Example
+```julia
+edges, terminals = dumbbell(2, 2)
+net = Network(edges, terminals, [0.05, 0.1, 0.15, 0.2, 0.25])
+```
+"""
 struct Network{NM<:NoiseModel, R<:Routing}
     noise::NM
     routing::R
@@ -93,7 +119,17 @@ function Network(edges::AbstractVector{<:Tuple{<:Integer,<:Integer}},
                                    label2vertex, vertex2label, edge_index, isterminal, channel_reachable)
 end
 
+"""
+    nchannels(net) -> Int
+
+Number of channels (edges) `N`: the length of `θ` and of every probe.
+"""
 nchannels(net::Network) = length(net.edges)
+"""
+    nnodes(net) -> Int
+
+Number of nodes in the network.
+"""
 nnodes(net::Network) = nv(net.graph)
 terminals(net::Network) = net.terminals
 edges(net::Network) = net.edges

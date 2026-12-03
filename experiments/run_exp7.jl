@@ -139,7 +139,7 @@ end
 # no per-row standard error). `eta` is the efficiency at the true theta of the pooled empirical design; `eta_design` that
 # of the second-stage protocol alone. Under the shield, `bound` is Proposition 6's bound for the second-stage design point
 # from this run's own rho and kappa, and `bound_margin = bound / (1 - T1/T) / (1/eta)` must be >= 1 up to rounding of the
-# second stage (rounding efficiency >= 0.999, README C1): `bound_pass = bound_margin >= 1 - 1e-3`.
+# second stage (rounding efficiency >= 0.999, experiments/CLAUDE.md C1): `bound_pass = bound_margin >= 1 - 1e-3`.
 
 const EXP7B_PATH = joinpath(@__DIR__, "results", "exp7b_two_stage.csv")
 const TS_BUDGETS = (5_000, 20_000, 80_000)
