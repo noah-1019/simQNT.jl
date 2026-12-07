@@ -3,6 +3,7 @@
 [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://noah-1019.github.io/simQNT.jl/dev/)
 [![CI](https://github.com/noah-1019/simQNT.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/noah-1019/simQNT.jl/actions/workflows/CI.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24956996.svg)](https://doi.org/10.5281/zenodo.24956996)
 
 A minimal quantum network simulator for **unicast quantum network tomography**: estimating the
 noise on every channel of a network from measurements made only at its end nodes. simQNT routes
@@ -72,7 +73,10 @@ results were produced with simQNT.jl v0.5.1.
 
 ## Citing
 
-See [`CITATION.cff`](CITATION.cff), or use GitHub's "Cite this repository" button.
+Please cite the paper and the archived version of simQNT.jl you used. Version 0.5.1, the one
+behind the paper, is [doi:10.5281/zenodo.24956997](https://doi.org/10.5281/zenodo.24956997); all
+versions are under [doi:10.5281/zenodo.24956996](https://doi.org/10.5281/zenodo.24956996). See
+[`CITATION.cff`](CITATION.cff), or use GitHub's "Cite this repository" button.
 
 ## License
 

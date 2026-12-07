@@ -6,13 +6,12 @@ result CSV and figure, and its README maps each experiment to its script, result
 No number in the paper is typed by hand: `experiments/paper_numbers.jl` there reads the CSVs and
 writes the LaTeX macros and table bodies the paper includes.
 
-The results were produced with **Julia 1.12.6** and **simQNT.jl v0.5.1**. The experiments
-environment uses a clone of this package next to the experiments repository:
+The results were produced with **Julia 1.12.6** and **simQNT.jl v0.5.1**
+([doi:10.5281/zenodo.24956997](https://doi.org/10.5281/zenodo.24956997)). The experiments
+environment installs that version from its GitHub tag:
 
 ```sh
-git clone https://github.com/noah-1019/simQNT.jl
 git clone https://github.com/noah-1019/simQNT-experiments
-cd simQNT.jl && git checkout v0.5.1 && cd ..
 cd simQNT-experiments
 julia --project=experiments -e 'using Pkg; Pkg.instantiate()'
 julia --project=experiments experiments/plot_all.jl         # every figure from the committed CSVs

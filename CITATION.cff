@@ -1,4 +1,4 @@
-# TODO before release: add the Zenodo DOI, the paper's arXiv identifier, and any co-authors.
+# TODO: add the paper's arXiv identifier and any co-authors.
 cff-version: 1.2.0
 message: "If you use this software, please cite the paper below and the archived software version."
 title: "simQNT.jl"
@@ -16,7 +16,14 @@ keywords:
   - optimal experiment design
   - quantum networks
   - Julia
-# doi: 10.5281/zenodo.TODO
+doi: 10.5281/zenodo.24956997
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24956997
+    description: "This version (v0.5.1)"
+  - type: doi
+    value: 10.5281/zenodo.24956996
+    description: "All versions (concept DOI)"
 # preferred-citation:
 #   type: article
 #   title: "TODO: paper title"
