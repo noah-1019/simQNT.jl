@@ -1,7 +1,0 @@
-id,quantity,expected,measured,tolerance,relative,error,pass
-E7b-a/two_stage,shield runs: bound_pass failures (36000 runs; margin >= 1 - 1e-3),0.0,0.0,0.0,false,0.0,true
-E7b-b/two_stage,shield runs: min bound margin (must be >= 1; slack = rounding of the second stage),1.0,1.0416449866616957,0.001,false,0.0,true
-E7b-c/two_stage,all runs: violations of eta >= (1 - f) eta_design,0.0,0.0,0.0,false,0.0,true
-E7b-a/two_stage_isolated,shield runs: bound_pass failures (36000 runs; margin >= 1 - 1e-3),0.0,0.0,0.0,false,0.0,true
-E7b-b/two_stage_isolated,shield runs: min bound margin (must be >= 1; slack = rounding of the second stage),1.0,1.0188334445025475,0.001,false,0.0,true
-E7b-c/two_stage_isolated,all runs: violations of eta >= (1 - f) eta_design,0.0,0.0,0.0,false,0.0,true

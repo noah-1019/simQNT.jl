@@ -5,6 +5,9 @@ author's paper repository, which is not public; `ai_use/artifacts/` holds the pl
 
 ## v0.5.1
 
+- **Experiments moved out.** `experiments/` and `hpc/` are now their own repository,
+  [simQNT-experiments](https://github.com/noah-1019/simQNT-experiments), with their history. The
+  three experiment files the tests use are copied to `test/helpers/`.
 - **Estimator.** `estimate` runs L-BFGS from both the Fisher-weighted and the unweighted start and
   keeps the higher likelihood (`multistart = true`). This fixes the failure of the weighted start
   behind the 26 outliers of Exp 5; see
@@ -106,7 +109,7 @@ the four (noise, criterion) panels; at the optimal design empirical/CRB is 1.01�
 every 95% interval containing 1; the A-optimal design is the leftmost point of the MSE
 column and the D-optimal design the leftmost of the generalized-variance column.
 
-![Exp 0](experiments/results/exp0_mse_vs_criterion.png)
+![Exp 0](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp0_mse_vs_criterion.png)
 
 **Exp 1/2 — A-/D-optimality vs. network size.** `tr(F⁻¹)` and `det(F⁻¹)^(1/N)` of the
 optimal design, per probe, vs. channel count `N`, for six topology families and both noise
@@ -115,8 +118,8 @@ depolarizing design solve takes 93 s. Bit-flip (shield, closed form) grows as `N
 `N` (D); depolarizing is 1.26× bit flip on the star at every `N`, 1.9–2.6× on trees and random
 graphs at `N = 64`, and grows exponentially on the path (×1.76 per edge).
 
-![Exp 1](experiments/results/exp1_a_optimality.png)
-![Exp 2](experiments/results/exp2_d_optimality.png)
+![Exp 1](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp1_a_optimality.png)
+![Exp 2](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp2_d_optimality.png)
 
 **Exp 3 — empirical MSE of the optimal designs vs. network size.** Empirical MSE (A) and
 Wishart-corrected generalized variance (D) against the CRB of the same protocol, with 95%
@@ -125,8 +128,8 @@ Monte-Carlo intervals (`exp3_ratio_*`). Bit flip attains the CRB out to `N = 64`
 20,000 shots (A ratio 1.51 random sparse, 1.33 tree at `N = 64`), and on the depolarizing
 path the CRB exceeds the parameter range itself for `N ≥ 23`.
 
-![Exp 3 A](experiments/results/exp3_mse_A.png)
-![Exp 3 D](experiments/results/exp3_mse_D.png)
+![Exp 3 A](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp3_mse_A.png)
+![Exp 3 D](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp3_mse_D.png)
 
 **Exp 4 — probes required for fixed per-edge precision vs. network size.** The shot budget
 for mean per-edge MSE `≤ (0.01)²`, CRB-predicted and empirically extrapolated (validated by
@@ -135,5 +138,5 @@ all six bit-flip lines and 0.94–1.06 for depolarizing star, dumbbell and rando
 `M_req ∝ N`, as the theory predicts for mean-per-edge precision — 1.25 for the depolarizing
 tree, and exponential growth for the depolarizing path.
 
-![Exp 4](experiments/results/exp4_probes_required.png)
-![Exp 4 check](experiments/results/exp4_mse_vs_M_check.png)
+![Exp 4](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp4_probes_required.png)
+![Exp 4 check](https://github.com/noah-1019/simQNT-experiments/raw/main/experiments/results/exp4_mse_vs_M_check.png)

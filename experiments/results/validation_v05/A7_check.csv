@@ -1,8 +1,0 @@
-id,quantity,expected,measured,tolerance,relative,error,pass
-A7,budget prefactor N (mean q l)^2 / (c H eps^2) per channel (paper: 1074),1074.0,1074.0474779150077,0.5,false,0.04747791500767562,true
-A7,"star, bit flip, A-value log-log slope (paper: 2.00)",2.0,2.0041778814437103,0.005,false,0.004177881443710341,true
-A7,"star, bit flip, budget log-log slope (paper: 1.00)",1.0,1.0041778814437097,0.005,false,0.0041778814437096745,true
-A7,tree N = 64 routing factor (paper prints 2.08),2.08,2.0748895432414645,0.005,false,0.005110456758535609,false
-A7,tree N = 64 routing factor rounded to 2 decimals (the paper's 2.08 is a double rounding of 2.0749),2.07,2.07,1.0e-12,false,0.0,true
-A7,"bit flip MSE/CRB, smallest ratio over all A and D cells (paper: 0.92)",0.92,0.9217997024533757,0.005,false,0.0017997024533756845,true
-A7,"bit flip MSE/CRB, largest ratio over all A and D cells (paper: 1.09)",1.09,1.0867263708208421,0.005,false,0.0032736291791579664,true

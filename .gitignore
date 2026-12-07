@@ -5,13 +5,5 @@
 .DS_Store
 #benchmark/Manifest.toml
 benchmark/results/
-#experiments/Manifest.toml
-experiments/results/quick/
-# hpc/logs/
-
-# Per-process pieces of the parallel experiment runs (merged into experiments/results/*.csv);
-# archived on Zenodo, not kept in git
-experiments/results/hpc/
-experiments/results/exp7c_unstable_seed_run/
 docs/build/
 docs/Manifest.toml

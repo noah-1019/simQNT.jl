@@ -1,3 +1,0 @@
-id,quantity,expected,measured,tolerance,relative,error,pass
-E5a,"dumbbell(3,3) BitFlip crb_a seed_uniform / optimal",1.7751984983374276,1.775241352913149,0.001,true,2.4140723283357753e-5,true
-E5a,"dumbbell(3,3) Depolarizing crb_a seed_uniform / optimal",1.2841726167706093,1.2841726167706093,0.001,true,0.0,true

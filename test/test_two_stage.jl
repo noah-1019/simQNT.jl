@@ -1,6 +1,6 @@
-# Exp 7b (A4): the two-stage plug-in protocol of experiments/two_stage.jl (needs only simQNT).
+# Exp 7b (A4): the two-stage plug-in protocol of test/helpers/two_stage.jl (a copy of experiments/two_stage.jl in simQNT-experiments).
 using LinearAlgebra, Statistics
-include(joinpath(@__DIR__, "..", "experiments", "two_stage.jl"))
+include(joinpath(@__DIR__, "helpers", "two_stage.jl"))
 
 _θ8 = collect(range(0.05, 0.3, length = 8))
 _star8(noise, routing) = Network(star(8)..., _θ8; noise, routing)

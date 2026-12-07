@@ -1,7 +1,7 @@
 # Phase 9a (A6): multicast protocols on a bit-flip star, from their outcome distributions (De Andrade et al.,
 # arXiv:2307.05854, eqs. 14-22, Tables I, II, IV, V). Their theta_j is the NON-flip probability: theta_paper = 1 - theta_ours.
 using LinearAlgebra, Statistics
-include(joinpath(@__DIR__, "..", "experiments", "multicast_star.jl"))
+include(joinpath(@__DIR__, "helpers", "multicast_star.jl"))
 
 _θ8 = collect(range(0.05, 0.3, length = 8))                        # PLAN_v0.5 R1: theta of the 8-channel star
 

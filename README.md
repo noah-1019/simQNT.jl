@@ -21,7 +21,8 @@ It is the code behind the paper *TODO: title, authors, arXiv identifier*.
 > statement, part by part, is in the documentation under
 > [How AI was used](https://noah-1019.github.io/simQNT.jl/dev/ai_use/). The AI's plans and
 > instructions are kept in [`ai_use/`](ai_use/), [`CLAUDE.md`](CLAUDE.md) and
-> [`experiments/CLAUDE.md`](experiments/CLAUDE.md).
+> [`experiments/CLAUDE.md`](https://github.com/noah-1019/simQNT-experiments/blob/main/experiments/CLAUDE.md)
+> in the experiments repository.
 
 ## Installation
 
@@ -51,18 +52,10 @@ and the full API.
 
 ## Reproducing the paper
 
-Every figure and number in the paper comes from a CSV written by a script in
-[`experiments/`](experiments/). With the committed results:
-
-```sh
-julia --project=experiments -e 'using Pkg; Pkg.instantiate()'
-julia --project=experiments experiments/plot_all.jl         # every figure
-julia --project=experiments experiments/paper_numbers.jl    # every number in the paper
-```
-
-[Reproducing the paper](https://noah-1019.github.io/simQNT.jl/dev/reproducing/) in the
-documentation maps each experiment to its script, result file and figure, and explains how to
-rerun them. The raw per-process output of the long runs is archived on Zenodo (*TODO: DOI*).
+The experiments behind the paper, with every script, result CSV and figure, are in a separate
+repository: [simQNT-experiments](https://github.com/noah-1019/simQNT-experiments). Its README
+maps each experiment to its script, result file and figure, and explains how to rerun them. The
+results were produced with simQNT.jl v0.5.1.
 
 ## Repository layout
 
@@ -71,11 +64,9 @@ rerun them. The raw per-process output of the long runs is archived on Zenodo (*
 | `src/`, `ext/` | The package (`ext/` is the Makie plotting extension) |
 | `test/` | Test suite: `julia --project -e 'using Pkg; Pkg.test()'` |
 | `docs/` | Documentation source (Documenter.jl) |
-| `experiments/` | Scripts and result CSVs behind the paper |
-| `hpc/` | Slurm scripts to run the long experiments on a cluster |
 | `benchmark/` | Timing benchmarks |
 | `ai_use/` | Plans, outlines and run logs written by the AI (see the disclosure above) |
-| `CLAUDE.md`, `experiments/CLAUDE.md` | Instructions given to the AI |
+| `CLAUDE.md` | Instructions given to the AI (the experiment rules are in simQNT-experiments) |
 | `examples.ipynb` | An early example notebook |
 | `CHANGELOG.md` | Changes by version |
 

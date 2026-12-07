@@ -1,7 +1,7 @@
 # Exp 5 (Phase 3): the naive designs the optimal design is compared with. The constructors live in
-# experiments/naive_designs.jl (they need only simQNT, so the test environment can load them).
+# test/helpers/naive_designs.jl, a copy of experiments/naive_designs.jl in simQNT-experiments (they need only simQNT).
 using LinearAlgebra, Statistics
-include(joinpath(@__DIR__, "..", "experiments", "naive_designs.jl"))
+include(joinpath(@__DIR__, "helpers", "naive_designs.jl"))
 
 _grid_nets(routing_of) = vcat(
     [(:star, N, star(N)) for N in (2, 4, 8, 16, 32, 64)],

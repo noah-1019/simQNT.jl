@@ -2,7 +2,9 @@
 
 This page says which parts of this repository were written with an AI system, what the author
 did, and how the results were checked. It covers the code, scripts and documents in this
-repository only. The accompanying paper has its own statement.
+repository and in [simQNT-experiments](https://github.com/noah-1019/simQNT-experiments), the
+separate repository that holds the experiments behind the paper. Paths below that start with
+`experiments/` or `hpc/` are in simQNT-experiments. The accompanying paper has its own statement.
 
 ## Summary
 
@@ -19,7 +21,7 @@ this repository.
 | Part of the repository | What the AI did | What the author did |
 |---|---|---|
 | Package code and tests: `src/`, `test/`, `ext/` | Wrote a large share of the code and tests, phase by phase, from written specifications | Set the requirements and scope (`CLAUDE.md`), chose the design and API, wrote parts of the code, decided on changes, checked the results |
-| Experiment, plotting and cluster scripts: `experiments/`, `hpc/`, `benchmark/` | Wrote most of the scripts and ran many of the long experiment campaigns on the author's laptop, keeping run logs | Chose the experiments and their parameters, decided how to run them, reviewed the results and figures |
+| Experiment, plotting and cluster scripts: `experiments/` and `hpc/` in simQNT-experiments, `benchmark/` here | Wrote most of the scripts and ran many of the long experiment campaigns on the author's laptop, keeping run logs | Chose the experiments and their parameters, decided how to run them, reviewed the results and figures |
 | Planning documents: `ai_use/artifacts/` | Drafted the outlines, implementation plans, run logs and proposed edits, at the author's request | Asked for them, reviewed and edited them, and decided what was implemented |
 | Documentation: this site, `README.md`, the docstrings | Drafted them from the source code | Decided what the documentation should contain, including this statement |
 
@@ -71,4 +73,4 @@ code alone:
   Sonnet 5, 23 with Claude Sonnet 5.5 and 8 with Claude Opus 5.5. The documentation and the
   reorganization for publication (December 2026) were done with Claude Opus 5.5.
 - **`ai_use/artifacts/`**: the AI-drafted plans, outlines and run logs, with the author's edits.
-- **`CLAUDE.md`** and **`experiments/CLAUDE.md`**: the instructions the AI worked from.
+- **`CLAUDE.md`** and **[`experiments/CLAUDE.md`](https://github.com/noah-1019/simQNT-experiments/blob/main/experiments/CLAUDE.md)**: the instructions the AI worked from.

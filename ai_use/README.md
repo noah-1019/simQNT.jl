@@ -13,4 +13,5 @@ of how the AI was used. The full statement is in the documentation, under "How A
 | `artifacts/RUN_STATUS_paper1_v3.md` | The AI's log of a long experiment run on the author's laptop |
 
 The instructions the AI worked from are in `../CLAUDE.md` (project brief) and
-`../experiments/CLAUDE.md` (rules for the experiment work).
+`experiments/CLAUDE.md` in [simQNT-experiments](https://github.com/noah-1019/simQNT-experiments)
+(rules for the experiment work, written when the experiments were still in this repository).
